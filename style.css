@@ -1,0 +1,24 @@
+:root{--latta:#dfe5e7;--acciaio:#22343c;--carta:#fff;--segnale:#f2c200;--allarme:#b3261e;--ok:#1d6b48}
+*{box-sizing:border-box}
+body{margin:0;background:var(--latta);color:var(--acciaio);font:17px/1.4 Barlow,system-ui,sans-serif;padding-bottom:calc(76px + env(safe-area-inset-bottom))}
+header{display:flex;gap:10px;align-items:center;background:var(--acciaio);color:#fff;padding:calc(10px + env(safe-area-inset-top)) 14px 10px}
+header b,h1,.scaffale,.num{font-family:'Barlow Condensed',sans-serif;font-weight:700}
+header b{font-size:26px}header span{flex:1;font-size:13px}
+main,#guide{max-width:640px;margin:auto;padding:14px}
+#guide{background:var(--segnale);font-weight:600}
+h1{font-size:30px;margin:6px 0 12px}
+.riga{display:flex;gap:12px;align-items:center;width:100%;background:var(--carta);border:0;border-bottom:1px solid var(--latta);padding:12px;text-align:left;color:inherit;font:inherit}
+.riga div{flex:1}.riga small{display:block;opacity:.75}
+.scaffale{background:var(--segnale);border:2px solid var(--acciaio);padding:4px 8px;font-size:22px;min-width:68px;text-align:center}
+.num{font-size:30px}.basso{color:var(--allarme)}.ok{color:var(--ok)}
+button{font:inherit;cursor:pointer}
+.azione,header button{background:var(--acciaio);color:#fff;border:1px solid #fff;border-radius:6px;padding:10px 14px}
+.azione{width:100%;margin-top:10px;font-weight:600}
+input,select,textarea{width:100%;font:inherit;padding:10px;margin:4px 0 8px;border:1px solid var(--acciaio);border-radius:6px}
+.codice{height:54px;width:220px;margin:8px auto 2px;background:repeating-linear-gradient(90deg,#000 0 2px,#fff 2px 4px,#000 4px 8px,#fff 8px 11px)}
+.centro{text-align:center}
+.foglio{background:var(--carta);padding:14px}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:var(--carta);border-top:2px solid var(--acciaio);padding-bottom:env(safe-area-inset-bottom)}
+nav button{flex:1;border:0;background:none;padding:16px 2px;color:inherit}
+nav button[aria-current]{background:var(--acciaio);color:#fff}
+:focus-visible{outline:3px solid var(--segnale)}

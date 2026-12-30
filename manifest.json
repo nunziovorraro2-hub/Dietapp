@@ -1,0 +1,1 @@
+{ "name": "MATE demo", "short_name": "MATE demo", "start_url": "./", "display": "standalone", "background_color": "#dfe5e7", "theme_color": "#22343c" }
