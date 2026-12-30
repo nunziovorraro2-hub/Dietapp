@@ -1,13 +1,2285 @@
-<!doctype html>
-<html lang="it"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>MATE demo</title><meta name="theme-color" content="#22343c">
-<link rel="manifest" href="manifest.json">
-<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;600&family=Barlow+Condensed:wght@700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css"></head><body>
-<header><b>MATE</b><span>Demo, dati inventati</span><button id="reset">Reset demo</button></header>
-<aside id="guide"></aside>
-<main id="view"></main>
-<nav id="nav"></nav>
-<script src="data.js"></script><script src="app.js"></script>
-</body></html>
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content">
+<title>MATE - Magazzino Tecnico</title>
+<meta name="description" content="MATE - Magazzino Tecnico. Tutto ciò che serve al reparto, a portata di mano.">
+<meta name="theme-color" content="#0a3a6e">
+
+<!-- PWA: manifest e icone -->
+<link rel="manifest" href="./manifest.json">
+<link rel="icon" type="image/x-icon" href="./favicon.ico">
+<link rel="icon" type="image/png" sizes="32x32" href="./favicon-32.png">
+<link rel="icon" type="image/png" sizes="16x16" href="./favicon-16.png">
+<link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png">
+<link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="MATE">
+
+<!-- Font -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&family=Courier+Prime:wght@400;700&display=swap" rel="stylesheet">
+
+<!-- Tailwind CSS (CDN). NOTA: qui era stata provata una versione "pinnata"
+     (https://cdn.tailwindcss.com/3.4.17) per evitare che un aggiornamento
+     del CDN cambiasse cosa gira in produzione — ma quell'URL non era
+     verificabile da un ambiente senza accesso diretto alla rete, e in
+     produzione ha restituito un errore, lasciando l'app completamente
+     senza stile. Ripristinato l'URL originale, verificato funzionante.
+     Il Play CDN compila le classi a runtime iniettando un <style> nella
+     pagina, quindi non può comunque esporre un hash SRI verificabile
+     (il contenuto non è un file statico) — è il limite intrinseco che
+     rende preferibile, in futuro, una build Tailwind reale (CLI/PostCSS),
+     che risolverebbe sia questo che il problema del pinning. -->
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="./tailwind.config.js"></script>
+
+<!-- Librerie: generazione barcode, PDF, scanner fotocamera — tutte a
+     versione fissa. Gli hash "integrity" (SRI) NON sono inclusi qui
+     apposta: un hash sbagliato o goffo bloccherebbe silenziosamente lo
+     script in produzione (peggio che non averlo), e va generato/verificato
+     con accesso diretto al file servito (v. README per il comando). -->
+<script defer src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.6/dist/JsBarcode.all.min.js"></script>
+<!-- jsPDF, SheetJS (Excel), html5-qrcode e pdf.js NON sono più qui: si caricano solo al primo uso
+     (v. loadLib in ui-utils.js) per non bloccare né rallentare l'avvio dell'app. -->
+<script defer src="https://unpkg.com/lucide@1.11.0"></script>
+<!-- pdf.js: apertura interna dei manuali ricambi PDF (canvas + ricerca testo).
+     Caricata qui staticamente come le altre librerie; il worker viene puntato
+     alla stessa versione da manuals.js dopo il caricamento. -->
+
+<link rel="stylesheet" href="./style.css">
+<link rel="stylesheet" href="./social.css">
+<link rel="stylesheet" href="./chat.css">
+<link rel="stylesheet" href="./desktop.css" media="(min-width: 1024px)">
+</head>
+<body class="bg-graphite-900 text-graphite-100 font-body min-h-screen">
+
+<!-- Contenitore notifiche toast: appena sopra la bottom nav, non in cima
+     allo schermo — piú vicino al pollice, e non copre l'header -->
+<div id="toast-container" class="fixed inset-x-0 z-[100] flex flex-col items-center gap-2 px-4 pointer-events-none"></div>
+
+<!-- =================== VISTA LOGIN =================== -->
+<div id="auth-view" class="min-h-screen flex flex-col items-center justify-center px-6">
+  <div class="w-full max-w-sm">
+    <!-- Testata login: scheda blu con video di sfondo e logo MATE a livelli (ingranaggio, M, corona,
+         MATE, Magazzino Tecnico) che compaiono in sequenza (prima i testi, poi l'ingranaggio rotola, infine la M cade e rimbalza su MATE), poi luce e ingranaggio in rotazione.
+         Stili: blocco ".mate-" in style.css. Il logo è ritagliato dallo screenshot dell'utente. -->
+    <div class="mate-brand mate-brand-video mb-3">
+      <!-- Video di presentazione (login-video.js): sfondo della scheda, dietro al logo. Parte da solo, senza audio, in ciclo -->
+      <div id="login-video-box" class="login-video" aria-hidden="true">
+        <video width="1694" height="720"
+          muted loop playsinline preload="metadata" disablepictureinpicture disableremoteplayback></video>
+      </div>
+      <!-- Carta millimetrata in due metà, sopra il video: quando l'ingranaggio inizia a girare si aprono dal centro verso i lati
+           e scoprono il video (login-video.js aggiunge .is-reveal; stili in style.css) -->
+      <span class="login-paper login-paper-l" aria-hidden="true"></span>
+      <span class="login-paper login-paper-r" aria-hidden="true"></span>
+      <h1 class="mate-title" aria-label="MATE, Magazzino Tecnico">
+        <span class="mate-logo-wrap">
+          <!-- Ingranaggio: immagine metallica unica, dietro alla M. Due finestre identiche (parte superiore = "corona",
+               parte inferiore = arco sotto la V) mostrano le porzioni non coperte dalla M: ruotano insieme. -->
+          <span class="mate-gear-win mate-gear-win-t" aria-hidden="true"><span class="mate-gear-pop"><span class="mate-gear-shadow"></span><img class="mate-gear" src="./logo-gear.png" alt="" width="560" height="560" decoding="async"></span></span>
+          <span class="mate-gear-win mate-gear-win-b" aria-hidden="true"><span class="mate-gear-pop"><span class="mate-gear-shadow"></span><img class="mate-gear" src="./logo-gear.png" alt="" width="560" height="560" decoding="async"></span></span>
+          <img class="mate-layer mate-m" src="./logo-m.png" alt="" width="743" height="839" decoding="async">
+          <img class="mate-layer mate-text" src="./logo-text.png" alt="" width="743" height="839" decoding="async">
+          <!-- "Magazzino" e "Tecnico": stessa immagine due volte, ognuna ritagliata su una parola (taglio nello spazio tra le due) -->
+          <img class="mate-layer mate-sub mate-sub-l" src="./logo-sub.png" alt="" width="743" height="839" decoding="async">
+          <img class="mate-layer mate-sub mate-sub-r" src="./logo-sub.png" alt="" width="743" height="839" decoding="async">
+          <!-- Luce che scorre: ritagliata con la sagoma dell'intero logo, non tocca lo sfondo -->
+          <span class="mate-shine" aria-hidden="true"><span class="mate-beam"></span></span>
+          <!-- Scintille alla base dell'ingranaggio: una raffica per ciascuno dei due scatti con attrito dell'apertura (solo CSS, stili in style.css) -->
+          <span class="mate-sparks" aria-hidden="true"><i class="mate-spark s1"></i><i class="mate-spark s2"></i></span>
+        </span>
+      </h1>
+    </div>
+  </div>
+
+
+  <div class="w-full max-w-sm">
+    <form id="login-form" class="login-card card-plate rounded-2xl p-5 space-y-4">
+      <div>
+        <label for="login-email" class="block text-xs font-display font-semibold uppercase tracking-wide text-graphite-400 mb-1.5">Email</label>
+        <input id="login-email" type="email" required autocomplete="username"
+          class="w-full rounded-lg bg-graphite-900 border border-graphite-700 px-3.5 py-2.5 text-graphite-100 focus:border-amber-400 outline-none transition-colors"
+          placeholder="Inserisci email">
+      </div>
+      <div>
+        <label for="login-password" class="block text-xs font-display font-semibold uppercase tracking-wide text-graphite-400 mb-1.5">Password</label>
+        <input id="login-password" type="password" required autocomplete="current-password"
+          class="w-full rounded-lg bg-graphite-900 border border-graphite-700 px-3.5 py-2.5 text-graphite-100 focus:border-amber-400 outline-none transition-colors"
+          placeholder="•••••">
+      </div>
+
+      <p id="login-error" class="hidden text-sm text-rose-700 bg-rose-500/10 border border-rose-500/30 rounded-lg px-3 py-2"></p>
+
+      <button id="login-submit" type="submit"
+        class="login-btn press-spring w-full rounded-lg text-white font-display font-bold uppercase tracking-wide py-3">
+        <span class="btn-label">Accedi</span>
+      </button>
+      <!-- Accesso con impronta: compare solo su un telefono dove è stato attivato (Impostazioni → Preferenze) -->
+      <button id="login-passkey-btn" type="button"
+        class="hidden press-spring w-full rounded-lg bg-graphite-900 border border-graphite-700 text-graphite-100 font-display font-bold uppercase tracking-wide py-3 flex items-center justify-center gap-2">
+        <i data-lucide="fingerprint" class="w-5 h-5" stroke-width="2"></i>
+        <span class="btn-label">Accedi con impronta</span>
+      </button>
+      <p id="login-passkey-who" class="hidden text-center text-xs text-graphite-500 -mt-1"></p>
+    </form>
+    <!-- Stato dei tentativi di connessione (login e riconnessione automatica) -->
+    <p id="login-status" role="status" aria-live="polite" class="hidden mt-4 text-sm text-center text-amber-400 bg-amber-500/10 border border-amber-500/30 rounded-lg px-3 py-2"></p>
+    <p class="text-center text-xs text-graphite-500 mt-4">Accesso riservato al personale autorizzato</p>
+  </div>
+</div>
+
+<!-- =================== SHELL APP =================== -->
+<div id="app-shell" class="hidden min-h-screen flex flex-col">
+
+  <!-- Topbar -->
+  <header class="app-header fixed top-0 inset-x-0 z-40">
+    <div class="hdr-row flex items-center gap-2 px-4 py-2.5 max-w-2xl mx-auto">
+      <!-- Il titolo della sezione resta per i lettori di schermo; a vista c'è la ricerca -->
+      <p id="app-header-title" class="sr-only">Movimenti</p>
+
+      <!-- Titolo mostrato al posto della ricerca quando sono aperte le Impostazioni -->
+      <div id="hdr-settings-title" class="hdr-settings-title" aria-hidden="true">
+        <span class="hdr-settings-ico"><i data-lucide="settings-2" class="w-5 h-5" stroke-width="2"></i></span>
+        <span class="hdr-settings-text font-display">Impostazioni</span>
+      </div>
+
+      <!-- Logo animato (M con l'ingranaggio che ruota) e nome: occupano il posto della ricerca, che su telefono sta in basso (search-dock.js) -->
+      <div id="hdr-brand" class="hdr-brand" role="img" aria-label="MATE">
+        <span class="hdr-logo"><span class="mate-logo-wrap">
+          <span class="mate-gear-win mate-gear-win-t"><span class="mate-gear-pop"><img class="mate-gear" src="./logo-gear.png" alt="" width="560" height="560" decoding="async"></span></span>
+          <span class="mate-gear-win mate-gear-win-b"><span class="mate-gear-pop"><img class="mate-gear" src="./logo-gear.png" alt="" width="560" height="560" decoding="async"></span></span>
+          <img class="mate-layer mate-m" src="./logo-m.png" alt="" width="743" height="839" decoding="async">
+        </span></span>
+      </div>
+
+      <div id="hsearch" class="hsearch relative flex-1 min-w-0" role="search">
+        <i data-lucide="search" class="hsearch-icon w-[18px] h-[18px]" stroke-width="2.2"></i>
+        <input id="hsearch-input" type="text" inputmode="search" enterkeyhint="search" autocomplete="off" autocapitalize="none" spellcheck="false" data-no-clear
+          placeholder="Cerca articoli…" aria-label="Cerca articoli" aria-controls="hsearch-panel" class="hsearch-input">
+        <button id="hsearch-clear" type="button" tabindex="-1" aria-label="Cancella testo" class="hsearch-clear">
+          <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
+      </div>
+
+      <button id="hsearch-scan-btn" type="button" aria-label="Scansiona codice" class="hdr-btn camera-only shrink-0">
+        <i data-lucide="scan-barcode" class="w-[22px] h-[22px]" stroke-width="1.9"></i>
+      </button>
+
+      <div class="hdr-right flex items-center gap-2 shrink-0">
+        <span id="user-role-badge" class="ui-label whitespace-nowrap font-display font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-white/20 text-white">—</span>
+        <button id="chat-btn" type="button" aria-label="Chat" class="hit-area-sm w-9 h-9 rounded-lg flex items-center justify-center text-white transition-colors relative">
+          <span class="chat-btn-ico flex items-center justify-center"><i data-lucide="messages-square" class="w-5 h-5" stroke-width="1.8"></i></span>
+          <span id="chat-badge" class="soc-badge" aria-hidden="true"></span>
+        </button>
+        <button id="social-bell-btn" type="button" aria-label="Attività" class="hit-area-sm w-9 h-9 rounded-lg flex items-center justify-center text-white transition-colors relative">
+          <i data-lucide="bell" class="w-5 h-5" stroke-width="1.8"></i>
+          <span id="social-bell-badge" class="soc-badge" aria-hidden="true"></span>
+        </button>
+        <button id="settings-btn" aria-label="Impostazioni" class="hit-area-sm w-9 h-9 rounded-lg flex items-center justify-center text-white transition-colors">
+          <!-- La rotazione sta sul contenitore, non sull'icona: le icone vengono ricreate a ogni createIcons() e perderebbero la transizione -->
+          <span class="settings-gear flex items-center justify-center"><svg class="w-[22px] h-[22px]" viewBox="-1 -1 26 26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Risultati della ricerca in testata: velo + pannello che scende dalla testata -->
+  <div id="hsearch-layer" class="hs-layer" aria-hidden="true">
+    <div id="hsearch-backdrop" class="hs-backdrop"></div>
+    <div id="hsearch-panel" class="hs-panel" role="listbox"></div>
+  </div>
+
+  <main class="view-host flex-1 max-w-2xl w-full mx-auto px-4 py-4">
+
+    <!-- ============ VISTA SCANNER (Deposito/Prelievo) ============ -->
+    <section id="view-scanner">
+
+
+      <!-- Solo desktop: postazione rapida. Il lettore barcode (o la tastiera) scrive qui, Invio apre il movimento. D / P cambiano modalità. -->
+      <div id="scanner-desk" class="hidden lg:block">
+        <div class="card-plate rounded-xl p-4">
+          <p class="font-display font-bold text-xs uppercase tracking-wide text-graphite-400 mb-2">Scansiona o cerca un articolo</p>
+          <div class="flex gap-2">
+            <input id="scanner-desk-input" type="text" autocomplete="off" spellcheck="false" data-no-clear placeholder="Codice articolo o barcode, poi Invio" aria-label="Scansiona o cerca un articolo" class="flex-1 min-w-0 rounded-lg bg-graphite-800 border border-graphite-700 px-3.5 text-base focus:border-amber-400 outline-none transition-colors min-h-[52px]">
+            <span class="desk-mode-label" aria-hidden="true">Con Invio:</span>
+            <button type="button" data-desk-mode="deposito" title="Con Invio registra un deposito (tasto D)" aria-pressed="false" class="desk-mode desk-mode--deposito press-spring"><i data-lucide="arrow-down-to-line" class="w-5 h-5" stroke-width="2"></i><span>Deposito</span><kbd>D</kbd></button>
+            <button type="button" data-desk-mode="prelievo" title="Con Invio registra un prelievo (tasto P)" aria-pressed="false" class="desk-mode desk-mode--prelievo press-spring"><i data-lucide="arrow-up-from-line" class="w-5 h-5" stroke-width="2"></i><span>Prelievo</span><kbd>P</kbd></button>
+          </div>
+          <p class="ui-note text-graphite-500 mt-2">Il lettore barcode scrive qui e conferma da solo con Invio. Se il codice non è esatto si apre la ricerca per testo.</p>
+        </div>
+      </div>
+
+      <!-- Pannello a colpo d'occhio, visibile solo prima di scegliere Deposito/Prelievo:
+           riempie lo spazio vuoto con informazioni utili invece di lasciarlo bianco. -->
+      <div id="scanner-idle-panel" class="space-y-3 mb-4">
+        <div id="scanner-offline-badge" class="hidden card-plate rounded-xl p-3.5 flex items-center gap-3 border-sky-500/30">
+          <span class="shrink-0 w-9 h-9 rounded-lg bg-sky-500/10 flex items-center justify-center">
+            <i data-lucide="cloud-off" class="w-[18px] h-[18px] text-sky-600" stroke-width="1.8"></i>
+          </span>
+          <div class="min-w-0">
+            <p class="text-sm text-graphite-100 font-medium"><span id="scanner-offline-badge-count">0</span> in attesa di sincronizzazione</p>
+            <p class="ui-note text-graphite-500 mt-0.5">Verranno inviate automaticamente alla riconnessione.</p>
+          </div>
+        </div>
+
+        <!-- Articoli sotto scorta: la scheda si espande nella stessa tab (niente modale) -->
+        <div class="mv-tiles">
+        <div id="scanner-lowstock-card" class="lowstock-card card-plate rounded-xl overflow-hidden">
+          <button type="button" id="scanner-lowstock-btn" aria-expanded="false" aria-controls="lowstock-track" class="lowstock-header mvt w-full text-left p-3.5">
+            <span class="mvt-ico shrink-0 w-9 h-9 rounded-lg bg-rose-500/10 flex items-center justify-center">
+              <i data-lucide="alert-triangle" class="w-[18px] h-[18px] text-rose-600" stroke-width="1.8"></i>
+            </span>
+            <div class="mvt-txt">
+              <p id="scanner-lowstock-count" class="font-display font-bold text-2xl leading-none">—</p>
+              <p class="ui-note text-graphite-500 mt-1">Sotto scorta</p>
+            </div>
+            <i data-lucide="chevron-down" class="mvt-chev lowstock-chevron w-5 h-5 text-graphite-400 shrink-0" stroke-width="2"></i>
+          </button>
+          <div id="lowstock-track" class="acc-track">
+            <div class="acc-inner">
+              <div class="px-3.5 pb-3.5 pt-1">
+                <!-- Filtro categoria: stesso controllo segmentato del Magazzino, il blu scorre tra le voci -->
+                <div id="lowstock-seg" class="seg flex w-full rounded-lg border border-graphite-700 bg-graphite-800 p-0.5 mb-3" role="tablist">
+                  <span class="seg-indicator" aria-hidden="true"></span>
+                  <button type="button" data-lowstock-cat="tutti" class="category-tab category-tab-active flex-1 min-w-0 rounded-md min-h-[40px] px-1 py-1.5 flex items-center justify-center text-center leading-tight text-[11px] font-display font-semibold uppercase tracking-wide">Tutti</button>
+                  <button type="button" data-lowstock-cat="cuscinetti" class="category-tab flex-1 min-w-0 rounded-md min-h-[40px] px-1 py-1.5 flex items-center justify-center text-center leading-tight text-[11px] font-display font-semibold uppercase tracking-wide">Cuscinetti</button>
+                  <button type="button" data-lowstock-cat="cinghie" class="category-tab flex-1 min-w-0 rounded-md min-h-[40px] px-1 py-1.5 flex items-center justify-center text-center leading-tight text-[11px] font-display font-semibold uppercase tracking-wide">Cinghie</button>
+                  <button type="button" data-lowstock-cat="pezzi_ricambio" class="category-tab flex-1 min-w-0 rounded-md min-h-[40px] px-1 py-1.5 flex items-center justify-center text-center leading-tight text-[11px] font-display font-semibold uppercase tracking-wide">Ricambi</button>
+                </div>
+                <div id="lowstock-skeleton" class="hidden">
+                  <div class="grid grid-cols-2 gap-2">
+                    <div class="skeleton h-20 w-full"></div>
+                    <div class="skeleton h-20 w-full"></div>
+                  </div>
+                </div>
+                <div id="lowstock-body" class="hidden"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Prestiti in sospeso: li consulta e gestisce solo l'admin (per gli altri la scheda non compare) -->
+        <button type="button" id="scanner-prestiti-btn" data-admin-only class="hidden mvt press-spring card-plate rounded-xl p-3.5 w-full text-left">
+          <span class="mvt-ico shrink-0 w-9 h-9 rounded-lg bg-amber-500/10 flex items-center justify-center">
+            <i data-lucide="handshake" class="w-[18px] h-[18px] text-amber-400" stroke-width="1.8"></i>
+          </span>
+          <div class="mvt-txt">
+            <p id="scanner-prestiti-count" class="font-display font-bold text-2xl leading-none">—</p>
+            <p class="ui-note text-graphite-500 mt-1">Prestiti</p>
+          </div>
+          <i data-lucide="chevron-right" class="mvt-chev w-5 h-5 text-graphite-400 shrink-0" stroke-width="2"></i>
+        </button>
+        <!-- Vita utile in scadenza: terza tessera. Resta nascosta finché lo script (solo Admin) non trova ricambi in scadenza: niente data-admin-only, che la mostrerebbe da subito a 0 -->
+        <div id="scanner-lifedue-card" class="hidden lowstock-card card-plate rounded-xl overflow-hidden">
+          <button type="button" id="scanner-lifedue-btn" aria-expanded="false" aria-controls="lifedue-track" class="lowstock-header mvt w-full text-left p-3.5">
+            <span class="mvt-ico shrink-0 w-9 h-9 rounded-lg bg-orange-500/10 flex items-center justify-center">
+              <i data-lucide="hourglass" class="w-[18px] h-[18px] text-orange-600" stroke-width="1.8"></i>
+            </span>
+            <div class="mvt-txt">
+              <p id="scanner-lifedue-count" class="font-display font-bold text-2xl leading-none">0</p>
+              <p class="ui-note text-graphite-500 mt-1">Vita utile</p>
+            </div>
+            <i data-lucide="chevron-down" class="mvt-chev lowstock-chevron w-5 h-5 text-graphite-400 shrink-0" stroke-width="2"></i>
+          </button>
+          <div id="lifedue-track" class="acc-track">
+            <div class="acc-inner">
+              <div id="lifedue-list" class="px-3.5 pb-3.5 pt-1 space-y-3"></div>
+            </div>
+          </div>
+        </div>
+        </div>
+
+        <div class="card-plate rounded-xl px-3.5 py-3">
+          <div class="flex items-center justify-between gap-3 mb-1.5">
+            <p class="font-display font-bold text-xs uppercase tracking-wide text-graphite-400">Ultimi movimenti <span class="normal-case tracking-normal font-sans font-normal text-graphite-500">· 30 giorni</span></p>
+            <div class="flex items-center gap-3">
+              <button type="button" id="scanner-movements-viewall-btn" class="ui-note font-display font-semibold uppercase tracking-wide text-amber-400 hover:text-amber-300 transition-colors">Vedi tutti</button>
+            </div>
+          </div>
+          <div id="scanner-recent-list" class="recent-scroll space-y-2">
+            <div class="skeleton h-9 w-full"></div>
+            <div class="skeleton h-9 w-full"></div>
+            <div class="skeleton h-9 w-full"></div>
+            <div class="skeleton h-9 w-full"></div>
+          </div>
+          <div id="scanner-recent-empty" class="hidden"></div>
+        </div>
+      </div>
+
+      <!-- Pulsanti azione in basso, a portata di pollice: restano sopra la barra di navigazione -->
+      <div class="scanner-actions grid grid-cols-2 gap-3">
+        <button id="mode-deposito" type="button"
+          class="card-plate rounded-xl h-[112px] py-1.5 flex flex-col items-center justify-between border-2 border-graphite-700">
+          <i data-lucide="package-plus" class="w-[60px] h-[60px] shrink-0" stroke-width="1.4"></i>
+          <span class="font-display font-bold uppercase tracking-wide text-sm">Deposito</span>
+        </button>
+        <button id="mode-prelievo" type="button"
+          class="card-plate rounded-xl h-[112px] py-1.5 flex flex-col items-center justify-between border-2 border-graphite-700">
+          <i data-lucide="package-minus" class="w-[60px] h-[60px] shrink-0" stroke-width="1.4"></i>
+          <span class="font-display font-bold uppercase tracking-wide text-sm">Prelievo</span>
+        </button>
+      </div>
+    </section>
+
+    <!-- ============ SCANSIONE RAPIDA (pulsante fotocamera in testata) ============ -->
+    <div id="qs-modal" class="modal-overlay hidden fixed inset-0 z-[90] flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-sm px-0 sm:px-4">
+      <div id="qs-panel" class="modal-panel w-full sm:max-w-md bg-graphite-900 border border-graphite-700 rounded-t-2xl sm:rounded-2xl flex flex-col overflow-hidden">
+        <div class="scan-head shrink-0">
+          <div data-sheet-drag class="sheet-grabber sm:hidden"><span class="sheet-grabber-pill"></span></div>
+          <div data-sheet-drag class="scan-head-row flex items-center gap-3 px-5 pb-3 pt-1 sm:pt-3">
+            <i data-lucide="scan-barcode" class="w-8 h-8 shrink-0" stroke-width="2"></i>
+            <p class="flex-1 min-w-0 truncate font-display font-bold text-xl uppercase tracking-wide">Scansiona codice</p>
+            <button id="qs-close-btn" type="button" aria-label="Chiudi" class="modal-close modal-close--on-color">
+              <i data-lucide="x" class="w-6 h-6" stroke-width="2.5"></i>
+            </button>
+          </div>
+        </div>
+        <div class="p-5">
+          <div id="qs-camera-collapse">
+            <div class="grid-rows-collapse-inner">
+              <div id="qs-reader" class="w-full relative"></div>
+              <p id="qs-focus-hint" class="hidden text-center text-xs text-graphite-500 mt-2">Tocca lo schermo sul codice per mettere a fuoco</p>
+              <div class="flex items-center justify-center gap-4 mt-1">
+                <button id="qs-switch-btn" type="button" class="hidden inline-flex items-center gap-1.5 text-xs text-graphite-500 py-1.5 min-h-[44px]">Cambia fotocamera</button>
+                <button id="qs-torch-btn" type="button" aria-label="Torcia" class="hidden inline-flex items-center gap-1.5 text-xs text-graphite-500 py-1.5 min-h-[44px]">Torcia</button>
+              </div>
+            </div>
+          </div>
+          <div id="qs-result" class="hidden"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ============ MODALE SCANSIONE (Deposito/Prelievo) ============
+         Si apre sopra la vista Movimenti quando si sceglie Deposito o
+         Prelievo. Due modi per trovare l'articolo, alla pari: scansione
+         (fotocamera avviata solo premendo il pulsante, mai in automatico)
+         oppure ricerca per codice. Niente inserimento manuale del barcode:
+         nessuno lo ricorderebbe a memoria. -->
+    <div id="scan-mode-modal" class="modal-overlay hidden fixed inset-0 z-[90] flex items-stretch sm:items-center justify-center bg-black/60 backdrop-blur-sm px-0 sm:px-4 pt-10 sm:pt-0">
+      <div id="scan-modal-panel" class="modal-panel w-full sm:max-w-md bg-graphite-900 border border-graphite-700 rounded-t-2xl sm:rounded-2xl sm:h-auto sm:min-h-[min(30rem,92vh)] sm:max-h-[92vh] flex flex-col overflow-hidden">
+        <!-- Testata a colore pieno: il colore (verde = deposito, blu = prelievo) arriva
+             da data-mode sul pannello, impostato in scanner.js -->
+        <div class="scan-head shrink-0">
+          <!-- Filigrana: grande scatola sfumata sul fondo della testata, ritagliata sul bordo destro -->
+          <span class="scan-watermark" aria-hidden="true">
+            <i data-lucide="package-plus" class="mode-icon-deposito" stroke-width="1.5"></i>
+            <i data-lucide="package-minus" class="mode-icon-prelievo" stroke-width="1.5"></i>
+          </span>
+          <div data-sheet-drag class="sheet-grabber sm:hidden"><span class="sheet-grabber-pill"></span></div>
+          <div data-sheet-drag class="scan-head-row flex items-center gap-3 px-5 pb-3 pt-1 sm:pt-3">
+            <span class="scan-mode-symbol shrink-0" aria-hidden="true">
+              <i data-lucide="arrow-down-to-line" class="mode-icon-deposito w-8 h-8" stroke-width="2"></i>
+              <i data-lucide="arrow-up-from-line" class="mode-icon-prelievo w-8 h-8" stroke-width="2"></i>
+            </span>
+            <p id="scan-mode-banner" class="flex-1 min-w-0 truncate font-display font-bold text-xl uppercase tracking-wide"></p>
+            <button id="scan-mode-close-btn" aria-label="Chiudi" class="modal-close modal-close--on-color">
+              <i data-lucide="x" class="w-6 h-6" stroke-width="2.5"></i>
+            </button>
+          </div>
+        </div>
+
+        <div class="flex-1 overflow-y-auto p-5">
+
+          <!-- Le due alternative per trovare l'articolo: si nasconde tutto
+               questo blocco non appena un articolo viene trovato. -->
+          <div id="scan-find-methods">
+            <button id="scan-open-camera-btn" type="button"
+              class="camera-only press-spring w-full rounded-xl btn-mode py-5 flex flex-col items-center justify-center gap-2 font-display font-bold uppercase tracking-wide text-sm shadow-edge">
+              <i data-lucide="camera" class="w-6 h-6" stroke-width="1.8"></i>
+              Effettua scansione codice
+            </button>
+
+            <!-- Si espande con animazione fluida (grid-template-rows) solo
+                 dopo aver premuto il pulsante sopra: la fotocamera non
+                 parte mai da sola. -->
+            <div id="scanner-camera-collapse" class="grid-rows-collapse">
+              <div class="grid-rows-collapse-inner">
+                <div id="scanner-reader-wrap" class="pt-4">
+                  <div id="scanner-reader" class="w-full relative"></div>
+                  <p id="scanner-focus-hint" class="hidden text-center text-xs text-graphite-500 mt-2">
+                    Tocca lo schermo sul codice per mettere a fuoco
+                  </p>
+                  <div class="flex items-center justify-center gap-4 mt-1">
+                    <button id="scanner-switch-btn" type="button" class="hidden inline-flex items-center gap-1.5 text-xs text-graphite-500 hover:text-amber-300 py-1.5 transition-colors min-h-[44px]">
+                      <i data-lucide="switch-camera" class="w-3.5 h-3.5" stroke-width="2"></i>
+                      Cambia fotocamera
+                    </button>
+                    <button id="scanner-torch-btn" type="button" aria-label="Torcia" class="hidden inline-flex items-center gap-1.5 text-xs text-graphite-500 hover:text-amber-300 py-1.5 transition-colors min-h-[44px]">
+                      <i data-lucide="flashlight" class="w-3.5 h-3.5" stroke-width="2"></i>
+                      Torcia
+                    </button>
+                    <button id="scanner-stop-btn" class="hidden text-xs text-graphite-500 hover:text-graphite-300 py-1.5 transition-colors min-h-[44px]">
+                      Spegni fotocamera
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div id="scan-find-divider" class="camera-only flex items-center gap-3 my-4">
+              <span class="flex-1 h-px bg-graphite-600"></span>
+              <span class="ui-note font-display font-semibold uppercase tracking-wide text-graphite-500">oppure</span>
+              <span class="flex-1 h-px bg-graphite-600"></span>
+            </div>
+
+            <!-- Ricerca per codice articolo: alternativa alla scansione.
+                 Filtra dinamicamente mentre si scrive; la selezione di un
+                 risultato dalla tendina è l'UNICO modo per procedere —
+                 niente pulsante "conferma", cosí non è possibile procedere
+                 con un codice inesistente digitato a mano. -->
+            <div id="scanner-code-search-wrap" class="custom-select relative">
+              <div class="relative">
+                <i data-lucide="hash" class="w-4 h-4 text-graphite-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" stroke-width="1.8"></i>
+                <input id="scanner-code-search-input" type="text" autocomplete="off" placeholder="Cerca per codice articolo"
+                  class="w-full rounded-lg bg-graphite-800 border border-graphite-700 pl-9 pr-3.5 py-2.5 text-sm font-mono focus:border-amber-400 outline-none transition-colors">
+              </div>
+              <div class="custom-select-panel-track">
+                <div class="custom-select-panel-inner card-plate rounded-lg border border-graphite-700">
+                  <div id="scanner-code-search-results" class="max-h-72 overflow-y-auto"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Skeleton mentre cerca l'articolo -->
+          <div id="scan-result-skeleton" class="hidden card-plate rounded-xl p-4 space-y-3">
+            <div class="skeleton h-4 w-1/3"></div>
+            <div class="skeleton h-6 w-2/3"></div>
+            <div class="skeleton h-4 w-1/2"></div>
+            <div class="skeleton h-10 w-full"></div>
+          </div>
+
+          <!-- Risultato scansione -->
+          <div id="scan-result-card" class="hidden card-plate rounded-xl p-4">
+            <p id="scan-product-name" class="font-display font-bold text-lg leading-tight"></p>
+            <p id="scan-product-code" class="hidden font-mono text-sm text-graphite-400 tracking-wide mt-0.5"></p>
+            <div class="flex items-center gap-4 mt-2 text-sm text-graphite-400">
+              <span>Giacenza: <strong id="scan-product-stock" class="text-graphite-100 font-mono"></strong></span>
+              <span class="min-w-0">Locazione: <strong id="scan-product-loc" class="text-graphite-100 break-words"></strong></span>
+            </div>
+
+            <!-- Articolo su più scaffali: si sceglie lo scaffale del movimento (con la quantità di ciascuno) -->
+            <div id="scan-shelf-wrap" class="hidden mt-4">
+              <label class="block text-xs font-display font-semibold uppercase tracking-wide text-graphite-400 mb-1.5">Scaffale</label>
+              <div id="scan-shelf-group" class="grid grid-cols-2 gap-2" role="group" aria-label="Scaffale"></div>
+            </div>
+
+            <div class="space-y-3 mt-4">
+              <div>
+                <label class="block text-xs font-display font-semibold uppercase tracking-wide text-graphite-400 mb-1.5">Quantità</label>
+                <div class="flex items-center gap-1.5">
+                  <button id="scan-qty-minus" type="button" aria-label="Diminuisci quantità"
+                    class="press-spring shrink-0 w-11 h-11 rounded-lg bg-graphite-900 border border-graphite-700 qty-btn active:bg-graphite-800 flex items-center justify-center text-2xl font-display font-bold leading-none">−</button>
+                  <span id="scan-qty-value" class="flex-1 min-w-0 h-11 rounded-lg bg-graphite-900 border border-graphite-700 flex items-center justify-center text-lg font-mono font-bold select-none">1</span>
+                  <button id="scan-qty-plus" type="button" aria-label="Aumenta quantità"
+                    class="press-spring shrink-0 w-11 h-11 rounded-lg bg-graphite-900 border border-graphite-700 qty-btn active:bg-graphite-800 flex items-center justify-center text-2xl font-display font-bold leading-none">+</button>
+                </div>
+                <input id="scan-qty-input" type="hidden" value="1">
+              </div>
+              <div id="scan-punto-wrap">
+                <div class="flex items-center justify-between gap-2 mb-1.5">
+                  <label id="scan-punto-label" for="scan-punto-input" class="block text-xs font-display font-semibold uppercase tracking-wide text-graphite-400">Punto utilizzo</label>
+                  <span id="scan-punto-hint" class="hidden inline-flex items-center gap-1 rounded-full border border-amber-400 bg-amber-400/10 px-2 py-0.5 text-[10px] font-display font-bold uppercase tracking-wider text-graphite-100"><i data-lucide="history" class="w-3 h-3" stroke-width="2.4"></i>Consigliato</span>
+                </div>
+                <input id="scan-punto-input" type="text" placeholder="es. Linea 1" autocomplete="off"
+                  class="w-full rounded-lg bg-graphite-900 border border-graphite-700 px-3 py-2.5 text-sm focus:border-amber-400 outline-none transition-colors">
+                <!-- Cuscinetti: punti in cui è già stato montato su questa linea e macchina. Si estende da sola sotto il campo;
+                     si chiude quando si tocca il campo per scrivere. -->
+                <div id="scan-punto-suggest" class="punti-expand" aria-hidden="true">
+                  <div class="punti-expand-inner">
+                    <div id="scan-punto-list" role="listbox" aria-label="Punti già usati" class="mt-2 rounded-lg border border-graphite-700 bg-white overflow-hidden max-h-56 overflow-y-auto"></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Solo nel Prelievo: linea per tutti gli articoli, macchinario (e punto di utilizzo, sopra) solo per i cuscinetti -->
+            <div id="scan-prelievo-fields" class="hidden mt-3 space-y-3">
+              <div>
+                <label class="block text-xs font-display font-semibold uppercase tracking-wide text-graphite-400 mb-1.5">Linea</label>
+                <div id="scan-linea-group" class="grid grid-cols-2 gap-2" role="group" aria-label="Linea">
+                  <button type="button" data-linea="L1" aria-pressed="false"
+                    class="scan-linea-btn press-spring min-h-[44px] rounded-lg border px-2 font-display font-semibold uppercase tracking-wide text-sm bg-graphite-900 text-graphite-200 border-graphite-700">Linea 1</button>
+                  <button type="button" data-linea="L2" aria-pressed="false"
+                    class="scan-linea-btn press-spring min-h-[44px] rounded-lg border px-2 font-display font-semibold uppercase tracking-wide text-sm bg-graphite-900 text-graphite-200 border-graphite-700">Linea 2</button>
+                </div>
+                <!-- Articolo usato su una sola linea: la linea è fissa, non si sceglie -->
+                <div id="scan-linea-fixed" class="hidden min-h-[44px] rounded-lg border border-amber-400 bg-amber-400/10 px-3 flex items-center justify-between font-display font-semibold uppercase tracking-wide text-sm text-graphite-100">
+                  <span id="scan-linea-fixed-name"></span>
+                  <span class="ui-note normal-case font-normal text-graphite-500">impostata dall'articolo</span>
+                </div>
+                <input id="scan-linea-input" type="hidden" value="">
+              </div>
+              <div id="scan-macchinario-wrap" class="hidden">
+                <label class="block text-xs font-display font-semibold uppercase tracking-wide text-graphite-400 mb-1.5">Macchinario</label>
+                <!-- Si sceglie dalla finestra dell'app (non dall'elenco di sistema); il select nascosto tiene il valore -->
+                <button type="button" id="scan-macchinario-btn"
+                  class="w-full flex items-center justify-between gap-2 min-h-[44px] rounded-lg bg-graphite-900 border border-graphite-700 px-3 py-2.5 text-sm text-left hover:border-amber-400 transition-colors">
+                  <span id="scan-macchinario-value" class="truncate text-graphite-400">Seleziona macchinario…</span>
+                  <i data-lucide="chevron-down" class="w-4 h-4 text-graphite-500 shrink-0"></i>
+                </button>
+                <select id="scan-macchinario-input" class="hidden" tabindex="-1" aria-hidden="true"></select>
+              </div>
+              <!-- Solo piattelle (macchinario con teste, ricavato dalla linea; se ce n'è più d'uno si sceglie prima quale): torre e testa si scelgono con il semicerchio -->
+              <div id="scan-testa-wrap" class="hidden">
+                <label class="block text-xs font-display font-semibold uppercase tracking-wide text-graphite-400 mb-1.5">Testa <span id="scan-testa-machine" class="normal-case font-normal text-graphite-500"></span></label>
+                <button type="button" id="scan-testa-btn"
+                  class="w-full flex items-center justify-between gap-2 min-h-[44px] rounded-lg bg-graphite-900 border border-graphite-700 px-3 py-2.5 text-sm text-left hover:border-amber-400 transition-colors">
+                  <span id="scan-testa-value" class="truncate text-graphite-400">Seleziona testa…</span>
+                  <i data-lucide="chevron-down" class="w-4 h-4 text-graphite-500 shrink-0"></i>
+                </button>
+              </div>
+            </div>
+
+            <div id="scan-after" class="scan-after mt-3 rounded-lg px-3 py-2 flex items-center justify-between gap-3 text-sm" aria-live="polite">
+              <span id="scan-after-label">Giacenza dopo</span>
+              <strong id="scan-after-value" class="font-mono text-base whitespace-nowrap"></strong>
+            </div>
+
+            <div class="flex gap-3 mt-4">
+              <button id="scan-cancel-btn" type="button" class="rounded-lg py-3 px-4 font-display font-semibold uppercase tracking-wide text-graphite-400 hover:text-graphite-200 hover:bg-graphite-800 transition-colors">Annulla</button>
+              <button id="scan-confirm-btn" type="button" class="press-spring flex-1 rounded-lg py-3 font-display font-semibold uppercase tracking-wide bg-amber-400 text-white shadow-edge">Conferma</button>
+            </div>
+
+            <!-- Avanzate (in fondo, chiuso): qui sta il Prestito, per non appesantire il prelievo normale -->
+            <div id="scan-advanced" class="mt-3 hidden">
+              <button type="button" id="scan-advanced-toggle" aria-expanded="false" aria-controls="scan-advanced-panel"
+                class="press-spring w-full min-h-[40px] flex items-center justify-between gap-2 border-t border-graphite-800 pt-2 text-xs font-display font-semibold uppercase tracking-wide text-graphite-500 hover:text-graphite-300 transition-colors">
+                <span class="flex items-center gap-1.5"><i data-lucide="sliders-horizontal" class="w-3.5 h-3.5"></i>Avanzate</span>
+                <i data-role="chev" data-lucide="chevron-down" class="w-4 h-4 transition-transform duration-300"></i>
+              </button>
+              <div id="scan-advanced-panel" class="punti-expand" aria-hidden="true">
+                <div class="punti-expand-inner">
+                  <div class="pt-2">
+<!-- Prestito: il pezzo esce dal magazzino ma va reintegrato; si indica a chi viene dato (niente linea/macchinario) -->
+                    <div id="scan-prestito-wrap">
+                      <button type="button" id="scan-prestito-toggle" role="switch" aria-checked="false"
+                        class="press-spring w-full min-h-[44px] rounded-lg border px-3 flex items-center justify-between gap-3 font-display font-semibold uppercase tracking-wide text-sm bg-graphite-900 text-graphite-200 border-graphite-700">
+                        <span class="flex items-center gap-2"><i data-lucide="handshake" class="w-4 h-4"></i>Prestito</span>
+                        <span id="scan-prestito-state" class="ui-note normal-case font-normal text-graphite-500">no</span>
+                      </button>
+                      <div id="scan-prestito-dest-wrap" class="hidden mt-2">
+                        <label class="block text-xs font-display font-semibold uppercase tracking-wide text-graphite-400 mb-1.5" for="scan-prestito-dest">A chi viene dato</label>
+                        <input id="scan-prestito-dest" type="text" maxlength="80" autocomplete="off" placeholder="Nome, reparto o ditta"
+                          class="w-full rounded-lg bg-graphite-900 border border-graphite-700 px-3.5 py-2.5 text-sm focus:border-amber-400 outline-none transition-colors">
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+        </div>
+      </div>
+    </div>
+
+    <!-- ============ VISTA MAGAZZINO (consultazione + admin CRUD + import Excel) ============ -->
+    <section id="view-products" class="hidden">
+      <!-- Tab categorie: un'unica riga segmentata, il rettangolo blu scorre tra i tre pulsanti -->
+      <div class="prod-cat-bar">
+      <div id="product-category-seg" class="seg flex w-full rounded-lg border border-graphite-700 bg-graphite-800 p-0.5" role="tablist">
+        <span class="seg-indicator" aria-hidden="true"></span>
+        <button type="button" data-category-tab="cuscinetti" class="category-tab flex-1 min-w-0 rounded-md min-h-[44px] px-1.5 py-1.5 flex items-center justify-center text-center leading-tight text-xs font-display font-semibold uppercase tracking-wide">Cuscinetti</button>
+        <button type="button" data-category-tab="cinghie" class="category-tab flex-1 min-w-0 rounded-md min-h-[44px] px-1.5 py-1.5 flex items-center justify-center text-center leading-tight text-xs font-display font-semibold uppercase tracking-wide">Cinghie</button>
+        <button type="button" data-category-tab="pezzi_ricambio" class="category-tab flex-1 min-w-0 rounded-md min-h-[44px] px-1.5 py-1.5 flex items-center justify-center text-center leading-tight text-xs font-display font-semibold uppercase tracking-wide">Ricambi tecnici</button>
+      </div>
+      </div>
+
+      <!-- Toggle modalità di visualizzazione: scaffalatura per locazione (default) o
+           riordino per macchina. Visibile solo per Cinghie e Ricambi tecnici: i Cuscinetti
+           mostrano sempre la scaffalatura, senza selettore (gestito via JS in base alla categoria) -->
+      <!-- Riga compatta: Scaffalatura/Macchina a sinistra, Annulla/Ripeti a destra (il "+" nuovo articolo è il pulsante tondo in basso, come negli Interventi) -->
+      <div id="product-toolbar" class="prod-toolbar flex items-center gap-2 mb-3">
+      <div id="product-view-mode-wrap" class="seg hidden inline-flex shrink-0 rounded-lg border border-graphite-700 bg-graphite-800 p-0.5">
+        <span class="seg-indicator" aria-hidden="true"></span>
+        <button type="button" data-view-mode-tab="shelf" class="view-mode-tab view-mode-tab-active flex items-center justify-center gap-1.5 rounded-md px-2 sm:px-3 py-1.5 whitespace-nowrap text-xs font-display font-semibold uppercase tracking-wide min-h-[44px]">
+          <i data-lucide="layout-grid" class="w-3.5 h-3.5" stroke-width="2"></i>Scaffalatura<span class="area-chevron" hidden aria-hidden="true"><svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span>
+        </button>
+        <button type="button" data-view-mode-tab="machine" class="view-mode-tab flex items-center justify-center gap-1.5 rounded-md px-2 sm:px-3 py-1.5 whitespace-nowrap text-xs font-display font-semibold uppercase tracking-wide min-h-[44px]">
+          <i data-lucide="wrench" class="w-3.5 h-3.5" stroke-width="2"></i>Macchina<span class="area-chevron" hidden aria-hidden="true"><svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span>
+        </button>
+      </div>
+      <button id="product-undo-btn" data-admin-only type="button" disabled aria-label="Annulla ultima modifica" title="Annulla"
+        class="hidden history-btn history-off shrink w-10 min-w-[28px] h-10 rounded-lg bg-graphite-800 border border-graphite-700 text-graphite-400 hover:text-amber-400 hover:border-amber-400 flex items-center justify-center">
+        <i data-lucide="undo-2" class="w-[18px] h-[18px]" stroke-width="2"></i>
+      </button>
+      <button id="product-redo-btn" data-admin-only type="button" disabled aria-label="Ripeti modifica annullata" title="Ripeti"
+        class="hidden history-btn history-off shrink w-10 min-w-[28px] h-10 rounded-lg bg-graphite-800 border border-graphite-700 text-graphite-400 hover:text-amber-400 hover:border-amber-400 flex items-center justify-center">
+        <i data-lucide="redo-2" class="w-[18px] h-[18px]" stroke-width="2"></i>
+      </button>
+      </div>
+
+      <!-- Filtro per area (Magazzino / Ufficio tecnico): compare solo se nell'elenco ci sono scaffali di più aree.
+           Si apre toccando il tab già attivo (freccia), a fisarmonica; scelta un'area si richiude e resta il chip -->
+      <div id="product-area-block" class="hidden">
+        <div id="product-area-panel" class="area-panel-track" inert>
+          <div class="area-panel-inner">
+            <div id="product-area-options" class="grid gap-2 pb-3" role="group" aria-label="Filtra per area"></div>
+          </div>
+        </div>
+        <button id="product-area-chip" type="button" hidden aria-label="Togli il filtro per area"
+          class="area-chip mb-3 inline-flex items-center gap-1.5 rounded-lg px-2.5 min-h-[36px] text-xs font-display font-semibold uppercase tracking-wide">
+          <span>Area: <span id="product-area-chip-label"></span></span>
+          <i data-lucide="x" class="w-3.5 h-3.5" stroke-width="2.5"></i>
+        </button>
+      </div>
+
+      <!-- La ricerca del Magazzino è la barra in testata (global-search.js): scrive qui il testo, che
+           products-data.js legge come prima (codice, locazione, macchina, punto di utilizzo). -->
+      <input id="product-search-input" type="text" class="hidden" tabindex="-1" aria-hidden="true" autocomplete="off">
+
+      <!-- Filtri Linea/Macchina e "solo sotto scorta" su un'unica riga. La casella vera (peer sr-only)
+           resta nel DOM, quindi products-data.js la legge come prima; il numero è degli articoli sotto scorta. -->
+      <div class="prod-filters flex items-center gap-2 mb-4">
+        <div id="product-linea-filter-wrap" class="hidden flex-1 min-w-0 grid grid-cols-2 gap-2">
+          <button type="button" id="product-linea-filter-btn" class="w-full min-w-0 flex items-center justify-between gap-1 rounded-lg bg-graphite-800 border border-graphite-700 px-3 py-2.5 text-[13px] text-left hover:border-amber-400 transition-colors min-h-[44px]">
+            <span id="product-linea-filter-value" class="text-graphite-400 truncate">Tutte le linee</span>
+            <i data-lucide="chevrons-up-down" class="w-4 h-4 text-graphite-400 shrink-0" stroke-width="2"></i>
+          </button>
+          <button type="button" id="product-macchina-filter-btn" class="w-full min-w-0 flex items-center justify-between gap-1 rounded-lg bg-graphite-800 border border-graphite-700 px-3 py-2.5 text-[13px] text-left hover:border-amber-400 transition-colors min-h-[44px]">
+            <span class="flex items-center gap-2 min-w-0">
+              <span id="product-macchina-filter-ico" class="hidden shrink-0 w-8 h-6 rounded bg-graphite-700/50 overflow-hidden items-center justify-center p-px"></span>
+              <span id="product-macchina-filter-value" class="text-graphite-400 truncate">Tutte le macchine</span>
+            </span>
+            <i data-lucide="chevrons-up-down" class="w-4 h-4 text-graphite-400 shrink-0" stroke-width="2"></i>
+          </button>
+        </div>
+        <label class="lowstock-btn relative shrink-0 w-11 h-11 rounded-lg bg-graphite-800 border border-graphite-700 flex items-center justify-center cursor-pointer select-none" title="Solo articoli sotto scorta minima">
+          <input id="product-lowstock-toggle" type="checkbox" class="sr-only" aria-label="Solo articoli sotto scorta minima">
+          <i data-lucide="alert-triangle" class="w-5 h-5 shrink-0" stroke-width="2"></i>
+          <span class="lowstock-label font-display">Solo sotto scorta</span>
+          <span id="product-lowstock-count" class="lowstock-count" hidden aria-hidden="true"></span>
+        </label>
+      </div>
+
+      <div id="product-list-skeleton" class="space-y-2">
+        <div class="skeleton h-16 w-full"></div>
+        <div class="skeleton h-16 w-full"></div>
+        <div class="skeleton h-16 w-full"></div>
+      </div>
+      <div id="product-shelf-view" class="hidden space-y-2.5"></div>
+      <div id="product-machine-view" class="hidden space-y-2.5"></div>
+      <div id="product-table-view" class="hidden"></div>
+      <div id="product-empty-state" class="hidden flex flex-col items-center gap-2.5 py-10">
+        <span class="w-14 h-14 rounded-full bg-graphite-800/60 flex items-center justify-center">
+          <i data-lucide="package" class="w-6 h-6 text-graphite-600" stroke-width="1.6"></i>
+        </span>
+        <p class="font-display font-semibold text-sm text-graphite-300">Nessun articolo trovato</p>
+        <p class="text-xs text-graphite-500 max-w-[220px] text-center leading-relaxed">Prova a modificare la ricerca o i filtri applicati.</p>
+      </div>
+    </section>
+
+    <!-- ============ VISTA MANUALI (barra in basso, visibile a tutti) ============ -->
+    <section id="view-manuals" class="hidden">
+      <!-- Pannello 1: elenco macchine (righe semplici, non espandibili: toccare naviga al dettaglio) -->
+      <div id="manuals-list-panel" class="manuals-panel">
+        <!-- Testata: card "app" con l'icona manuale + chiave inglese e il titolo della sezione -->
+        <div class="card-plate rounded-2xl p-6 mb-5 flex flex-col items-center text-center gap-3">
+          <span class="relative inline-flex w-16 h-16 rounded-2xl bg-amber-400/10 border border-amber-500/30 items-center justify-center">
+            <i data-lucide="book-open-text" class="w-8 h-8 text-amber-300" stroke-width="1.7"></i>
+            <span class="absolute -bottom-1.5 -right-1.5 w-7 h-7 rounded-full bg-graphite-800 border-2 border-graphite-900 flex items-center justify-center">
+              <i data-lucide="wrench" class="w-3.5 h-3.5 text-amber-300" stroke-width="2.2"></i>
+            </span>
+          </span>
+          <div>
+            <p class="font-display font-bold text-xl uppercase tracking-wide">Manuali</p>
+            <p class="ui-note text-graphite-500 mt-0.5">Scegli una macchina per il suo indice</p>
+          </div>
+        </div>
+
+        <!-- Barra della modalità modifica dell'elenco (Admin): compare dopo una pressione prolungata su una macchina -->
+        <div id="manuals-list-reorder-bar" class="hidden flex items-center gap-3 mb-3">
+          <p class="ui-note text-amber-400/90 flex-1 min-w-0">Trascina per riordinare, tocca la matita per cambiare l'icona, poi <i data-lucide="check" class="inline w-3.5 h-3.5 align-[-2px]" stroke-width="2.4"></i> per salvare</p>
+          <button type="button" id="manuals-list-reorder-done" aria-label="Termina modifica"
+            class="press-spring shrink-0 w-11 h-11 rounded-lg bg-amber-400 border border-amber-400 text-white flex items-center justify-center">
+            <i data-lucide="check" class="w-[18px] h-[18px]" stroke-width="2.4"></i>
+          </button>
+        </div>
+        <div id="manuals-browser-skeleton" class="space-y-2">
+          <div class="skeleton h-16 w-full rounded-xl"></div>
+          <div class="skeleton h-16 w-full rounded-xl"></div>
+          <div class="skeleton h-16 w-full rounded-xl"></div>
+        </div>
+        <div id="manuals-browser-list" class="hidden flex flex-col gap-2"></div>
+        <p id="manuals-browser-empty" class="hidden text-sm text-graphite-500 text-center py-6">Nessuna macchina ancora registrata.</p>
+      </div>
+
+      <!-- Pannello 2: dettaglio macchina (indice a griglia, 3 pulsanti per riga) -->
+      <div id="manuals-detail-panel" class="manuals-panel manuals-panel-detail">
+        <button id="manuals-detail-back" type="button" class="press-spring flex items-center gap-1.5 text-sm font-display font-semibold uppercase tracking-wide text-graphite-400 hover:text-graphite-100 mb-3 -ml-1 px-1 py-1.5 rounded-lg transition-colors">
+          <i data-lucide="chevron-left" class="w-4 h-4" stroke-width="2.4"></i>
+          Manuali
+        </button>
+        <div class="card-plate rounded-2xl p-4 mb-4 overflow-hidden">
+        <!-- Immagine della macchina a tutta larghezza (solo se l'admin ne ha caricata una) -->
+        <div id="manuals-detail-banner" class="hidden -mx-4 -mt-4 mb-3 h-44 bg-graphite-700/40 flex items-center justify-center">
+          <img id="manuals-detail-banner-img" alt="" decoding="async" class="w-full h-full object-contain p-2">
+        </div>
+        <div class="flex items-center gap-3">
+          <span id="manuals-detail-icon-wrap" class="shrink-0 w-11 h-11 rounded-xl bg-amber-400/10 border border-amber-500/30 flex items-center justify-center overflow-hidden">
+            <i data-lucide="cog" class="w-5 h-5 text-amber-300" stroke-width="1.8"></i>
+          </span>
+          <div class="min-w-0 flex-1">
+            <p id="manuals-detail-title" class="font-display font-bold text-lg uppercase tracking-wide truncate"></p>
+            <p id="manuals-detail-subtitle" class="ui-note text-graphite-500 truncate"></p>
+          </div>
+          <button type="button" id="manuals-detail-reorder-toggle" data-admin-only aria-label="Termina modifica"
+            class="hidden press-spring shrink-0 w-11 h-11 rounded-lg bg-graphite-800 border border-graphite-700 text-graphite-400 hover:text-amber-400 hover:border-amber-400 flex items-center justify-center transition-colors">
+            <i data-lucide="move" class="w-[18px] h-[18px]" stroke-width="1.8"></i>
+          </button>
+        </div>
+        </div>
+        <p id="manuals-reorder-hint" class="hidden ui-note text-amber-400/90 text-center -mt-2 mb-3">Trascina per riordinare, tocca la matita per modificare, poi <i data-lucide="check" class="inline w-3.5 h-3.5 align-[-2px]" stroke-width="2.4"></i> per salvare</p>
+
+        <div id="manuals-detail-spare-parts-wrap" class="flex flex-wrap justify-end gap-2 mb-3">
+          <button type="button" id="manuals-detail-spare-parts"
+            class="press-spring inline-flex items-center gap-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-white font-display font-bold uppercase tracking-wide text-xs px-3.5 py-2.5 shadow-sm shadow-amber-500/10">
+            <i data-lucide="cog" class="w-4 h-4" stroke-width="2.2"></i>
+            Spare parts
+          </button>
+        </div>
+
+        <div id="manuals-groups-bar" class="hidden mb-3"></div>
+        <div id="manuals-detail-grid" class="flex flex-col gap-2.5"></div>
+        <p id="manuals-detail-empty" class="hidden text-sm text-graphite-500 text-center py-6">Nessuna sezione ancora disponibile per questa macchina.</p>
+      </div>
+    </section>
+
+    <!-- =================== MODALE "AGGIUNGI PULSANTE" (Admin, dentro Manuali) =================== -->
+    <div id="manual-section-modal" class="modal-overlay hidden fixed inset-0 z-[92] flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-sm px-0 sm:px-4">
+      <div class="modal-panel w-full sm:max-w-md bg-graphite-900 border border-graphite-700 rounded-t-2xl sm:rounded-2xl max-h-[85vh] flex flex-col">
+        <div data-sheet-drag class="sheet-grabber sm:hidden"><span class="sheet-grabber-pill"></span></div>
+        <div data-sheet-drag class="flex items-center justify-between px-5 pb-3 pt-1 sm:pt-3 border-b border-graphite-800 shrink-0">
+          <h3 id="manual-section-modal-title" class="font-display font-bold text-lg uppercase tracking-wide">Nuovo pulsante</h3>
+          <button id="manual-section-modal-close" aria-label="Chiudi" class="modal-close modal-close--on-light">
+            <i data-lucide="x" class="w-6 h-6" stroke-width="2.5"></i>
+          </button>
+        </div>
+        <form id="manual-section-form" class="flex-1 overflow-y-auto px-5 py-4 space-y-3.5">
+          <p id="manual-section-no-manual-notice" class="hidden text-xs rounded-lg px-3 py-2 bg-rose-500/10 text-rose-700">
+            Questa macchina non ha ancora un manuale operatore caricato: caricane uno da Impostazioni → Gestione macchine prima di poter aggiungere un pulsante.
+          </p>
+          <div>
+            <label class="block text-xs font-display font-semibold uppercase tracking-wide text-graphite-400 mb-1.5">Nome pulsante *</label>
+            <input id="manual-section-label" required type="text" maxlength="40" placeholder="es. Mettifoglio"
+              class="w-full rounded-lg bg-graphite-800 border border-graphite-700 px-3.5 py-2.5 text-sm focus:border-amber-400 outline-none transition-colors">
+          </div>
+          <div>
+            <label class="block text-xs font-display font-semibold uppercase tracking-wide text-graphite-400 mb-1.5">Manuale operatore *</label>
+            <select id="manual-section-manual" required
+              class="w-full rounded-lg bg-graphite-800 border border-graphite-700 px-3.5 py-2.5 text-sm focus:border-amber-400 outline-none transition-colors"></select>
+          </div>
+          <div id="manual-section-group-wrap" class="hidden">
+            <label class="block text-xs font-display font-semibold uppercase tracking-wide text-graphite-400 mb-1.5">Gruppo</label>
+            <select id="manual-section-group"
+              class="w-full rounded-lg bg-graphite-800 border border-graphite-700 px-3.5 py-2.5 text-sm focus:border-amber-400 outline-none transition-colors"></select>
+          </div>
+          <label class="flex items-center gap-2.5 py-1 cursor-pointer select-none">
+            <input id="manual-section-whole" type="checkbox" class="w-[18px] h-[18px] rounded accent-amber-400 shrink-0">
+            <span class="text-sm">Manuale intero (dall'inizio alla fine)</span>
+          </label>
+          <div id="manual-section-pages-row" class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-display font-semibold uppercase tracking-wide text-graphite-400 mb-1.5">Pagina inizio *</label>
+              <input id="manual-section-page-start" required type="number" min="1" inputmode="numeric" placeholder="es. 12"
+                class="w-full rounded-lg bg-graphite-800 border border-graphite-700 px-3.5 py-2.5 text-sm focus:border-amber-400 outline-none transition-colors">
+            </div>
+            <div>
+              <label class="block text-xs font-display font-semibold uppercase tracking-wide text-graphite-400 mb-1.5">Pagina fine *</label>
+              <input id="manual-section-page-end" required type="number" min="1" inputmode="numeric" placeholder="es. 15"
+                class="w-full rounded-lg bg-graphite-800 border border-graphite-700 px-3.5 py-2.5 text-sm focus:border-amber-400 outline-none transition-colors">
+            </div>
+          </div>
+          <div>
+            <label class="block text-xs font-display font-semibold uppercase tracking-wide text-graphite-400 mb-1.5">Icona (facoltativa)</label>
+            <div class="flex items-center gap-3">
+              <span id="manual-section-icon-preview-wrap" class="shrink-0 w-14 h-14 rounded-xl bg-graphite-800 border border-graphite-700 flex items-center justify-center overflow-hidden">
+                <img id="manual-section-icon-preview" class="hidden w-full h-full object-contain" alt="">
+                <i id="manual-section-icon-placeholder" data-lucide="image" class="w-5 h-5 text-graphite-500"></i>
+              </span>
+              <input id="manual-section-icon" type="file" class="flex-1 min-w-0 text-xs text-graphite-400 file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:bg-graphite-700 file:text-graphite-100 file:text-xs file:font-display file:font-semibold file:uppercase file:tracking-wide">
+            </div>
+          </div>
+          <button id="manual-section-submit" type="submit" class="press-spring w-full rounded-lg bg-amber-400 hover:bg-amber-300 text-white font-display font-bold uppercase tracking-wide py-3 mt-1">
+            Aggiungi
+          </button>
+          <button id="manual-section-delete" type="button" class="hidden press-spring w-full rounded-lg border border-rose-700/40 text-rose-700 font-display font-bold uppercase tracking-wide py-3">
+            Elimina pulsante
+          </button>
+        </form>
+      </div>
+    </div>
+
+    <!-- =================== MODALE "ICONA MACCHINA" (Admin, dentro Manuali → modalità modifica dell'elenco) =================== -->
+    <div id="manual-machine-icon-modal" class="modal-overlay hidden fixed inset-0 z-[92] flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-sm px-0 sm:px-4">
+      <div class="modal-panel w-full sm:max-w-md bg-graphite-900 border border-graphite-700 rounded-t-2xl sm:rounded-2xl max-h-[85vh] flex flex-col">
+        <div data-sheet-drag class="sheet-grabber sm:hidden"><span class="sheet-grabber-pill"></span></div>
+        <div data-sheet-drag class="flex items-center justify-between px-5 pb-3 pt-1 sm:pt-3 border-b border-graphite-800 shrink-0">
+          <h3 id="manual-machine-icon-title" class="font-display font-bold text-lg uppercase tracking-wide truncate">Icona macchina</h3>
+          <button id="manual-machine-icon-close" aria-label="Chiudi" class="modal-close modal-close--on-light">
+            <i data-lucide="x" class="w-6 h-6" stroke-width="2.5"></i>
+          </button>
+        </div>
+        <form id="manual-machine-icon-form" class="flex-1 overflow-y-auto px-5 py-4 space-y-3.5">
+          <div>
+            <label class="block text-xs font-display font-semibold uppercase tracking-wide text-graphite-400 mb-1.5">Icona</label>
+            <div class="flex items-center gap-3">
+              <span class="shrink-0 w-28 h-20 rounded-xl bg-graphite-800 border border-graphite-700 flex items-center justify-center overflow-hidden">
+                <img id="manual-machine-icon-preview" class="hidden w-full h-full object-contain" alt="">
+                <i id="manual-machine-icon-placeholder" data-lucide="cog" class="w-5 h-5 text-graphite-500"></i>
+              </span>
+              <input id="manual-machine-icon-input" type="file" class="flex-1 min-w-0 text-xs text-graphite-400 file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:bg-graphite-700 file:text-graphite-100 file:text-xs file:font-semibold">
+            </div>
+          </div>
+          <button id="manual-machine-icon-submit" type="submit" class="press-spring w-full rounded-lg bg-amber-400 hover:bg-amber-300 text-white font-display font-bold uppercase tracking-wide py-3 mt-1">
+            Salva
+          </button>
+          <button id="manual-machine-icon-clean" type="button" class="hidden press-spring w-full rounded-lg bg-graphite-800 border border-graphite-700 text-graphite-300 font-display font-bold uppercase tracking-wide py-3">
+            Ripulisci immagine attuale
+          </button>
+          <button id="manual-machine-icon-remove" type="button" class="hidden press-spring w-full rounded-lg border border-rose-700/40 text-rose-700 font-display font-bold uppercase tracking-wide py-3">
+            Rimuovi icona
+          </button>
+        </form>
+      </div>
+    </div>
+
+    <!-- =================== MODALE "GRUPPO" (Admin, dentro Manuali → modalità modifica) =================== -->
+    <div id="manual-group-modal" class="modal-overlay hidden fixed inset-0 z-[92] flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-sm px-0 sm:px-4">
+      <div class="modal-panel w-full sm:max-w-md bg-graphite-900 border border-graphite-700 rounded-t-2xl sm:rounded-2xl max-h-[85vh] flex flex-col">
+        <div data-sheet-drag class="sheet-grabber sm:hidden"><span class="sheet-grabber-pill"></span></div>
+        <div data-sheet-drag class="flex items-center justify-between px-5 pb-3 pt-1 sm:pt-3 border-b border-graphite-800 shrink-0">
+          <h3 id="manual-group-modal-title" class="font-display font-bold text-lg uppercase tracking-wide">Nuovo gruppo</h3>
+          <button id="manual-group-modal-close" aria-label="Chiudi" class="modal-close modal-close--on-light">
+            <i data-lucide="x" class="w-6 h-6" stroke-width="2.5"></i>
+          </button>
+        </div>
+        <form id="manual-group-form" class="flex-1 overflow-y-auto px-5 py-4 space-y-3.5">
+          <div>
+            <label class="block text-xs font-display font-semibold uppercase tracking-wide text-graphite-400 mb-1.5">Nome gruppo *</label>
+            <input id="manual-group-name" required type="text" maxlength="30" placeholder="es. Sicurezza"
+              class="w-full rounded-lg bg-graphite-800 border border-graphite-700 px-3.5 py-2.5 text-sm focus:border-amber-400 outline-none transition-colors">
+          </div>
+          <div id="manual-group-move-row" class="hidden grid grid-cols-2 gap-3">
+            <button id="manual-group-left" type="button" class="press-spring rounded-lg bg-graphite-800 border border-graphite-700 text-graphite-300 font-display font-semibold uppercase tracking-wide text-xs py-3 flex items-center justify-center gap-1.5 disabled:opacity-40">
+              <i data-lucide="chevron-left" class="w-4 h-4" stroke-width="2.4"></i> Sposta a sinistra
+            </button>
+            <button id="manual-group-right" type="button" class="press-spring rounded-lg bg-graphite-800 border border-graphite-700 text-graphite-300 font-display font-semibold uppercase tracking-wide text-xs py-3 flex items-center justify-center gap-1.5 disabled:opacity-40">
+              Sposta a destra <i data-lucide="chevron-right" class="w-4 h-4" stroke-width="2.4"></i>
+            </button>
+          </div>
+          <button id="manual-group-submit" type="submit" class="press-spring w-full rounded-lg bg-amber-400 hover:bg-amber-300 text-white font-display font-bold uppercase tracking-wide py-3 mt-1">
+            Aggiungi
+          </button>
+          <button id="manual-group-delete" type="button" class="hidden press-spring w-full rounded-lg border border-rose-700/40 text-rose-700 font-display font-bold uppercase tracking-wide py-3">
+            Elimina gruppo
+          </button>
+        </form>
+      </div>
+    </div>
+
+    <!-- ============ VISTA DASHBOARD (solo Admin, raggiungibile da Impostazioni → Applicazioni → Report) ============ -->
+    <!-- =================== VISTA INTERVENTI (Blocco note soste di manutenzione) =================== -->
+    <section id="view-interventi" class="hidden">
+      <div id="int-seg" class="seg flex w-full rounded-lg border border-graphite-700 bg-graphite-800 p-0.5 mb-3" role="tablist">
+        <span class="seg-indicator" aria-hidden="true"></span>
+        <button type="button" data-int-tab="open" class="category-tab flex-1 min-w-0 rounded-md min-h-[44px] px-1.5 py-1.5 flex items-center justify-center text-center leading-tight text-xs font-display font-semibold uppercase tracking-wide category-tab-active">Da fare<span id="int-count-open" class="ml-1.5 font-mono"></span></button>
+        <button type="button" data-int-tab="done" class="category-tab flex-1 min-w-0 rounded-md min-h-[44px] px-1.5 py-1.5 flex items-center justify-center text-center leading-tight text-xs font-display font-semibold uppercase tracking-wide">Effettuati<span id="int-count-done" class="ml-1.5 font-mono"></span></button>
+      </div>
+
+      <!-- Giorno degli interventi effettuati: un giorno alla volta, con pallino blu nel calendario sui giorni con interventi -->
+      <div id="int-date-row" class="hidden flex items-center gap-2 mb-3">
+        <button type="button" id="int-date-prev" aria-label="Giorno precedente con interventi" class="press-spring shrink-0 w-11 min-h-[44px] rounded-lg border border-graphite-700 bg-white flex items-center justify-center text-graphite-300 no-dim">
+          <i data-lucide="chevron-left" class="w-5 h-5" stroke-width="2.4"></i>
+        </button>
+        <button type="button" id="int-date-btn" class="press-spring flex-1 min-w-0 rounded-lg border border-graphite-700 bg-white px-3 min-h-[44px] flex items-center justify-center gap-2 text-sm font-display font-semibold uppercase tracking-wide text-graphite-100">
+          <i data-lucide="calendar-days" class="w-4 h-4 text-amber-400 shrink-0"></i>
+          <span id="int-date-label" class="truncate">Scegli il giorno</span>
+        </button>
+        <button type="button" id="int-date-next" aria-label="Giorno successivo con interventi" class="press-spring shrink-0 w-11 min-h-[44px] rounded-lg border border-graphite-700 bg-white flex items-center justify-center text-graphite-300 no-dim">
+          <i data-lucide="chevron-right" class="w-5 h-5" stroke-width="2.4"></i>
+        </button>
+      </div>
+
+      <div class="grid grid-cols-[1fr_1fr_auto] gap-2 mb-3">
+        <button type="button" id="int-filter-linea-btn" class="w-full flex items-center justify-between rounded-lg bg-graphite-800 border border-graphite-700 px-3.5 py-2.5 text-sm text-left hover:border-amber-400 transition-colors min-h-[44px]">
+          <span id="int-filter-linea-value" class="text-graphite-400 truncate">Tutte le linee</span>
+          <i data-lucide="chevron-down" class="w-4 h-4 text-graphite-500 shrink-0"></i>
+        </button>
+        <button type="button" id="int-filter-macchina-btn" class="w-full flex items-center justify-between rounded-lg bg-graphite-800 border border-graphite-700 px-3.5 py-2.5 text-sm text-left hover:border-amber-400 transition-colors min-h-[44px]">
+          <span id="int-filter-macchina-value" class="text-graphite-400 truncate">Tutte le macchine</span>
+          <i data-lucide="chevron-down" class="w-4 h-4 text-graphite-500 shrink-0"></i>
+        </button>
+        <button type="button" id="int-pdf-todo-btn" disabled aria-label="Stampa PDF degli interventi da effettuare, divisi per operatore, con caselle da spuntare" title="PDF interventi da effettuare (per operatore)" class="int-pdf-btn no-dim press-spring w-11 min-h-[44px] rounded-lg flex items-center justify-center">
+          <i data-lucide="list-checks" class="w-5 h-5" stroke-width="2"></i>
+        </button>
+        <button type="button" id="int-pdf-btn" disabled aria-label="Esporta PDF degli interventi effettuati" class="hidden int-pdf-btn no-dim press-spring w-11 min-h-[44px] rounded-lg flex items-center justify-center">
+          <i data-lucide="file-down" class="w-5 h-5" stroke-width="2"></i>
+        </button>
+      </div>
+
+      <p id="int-notice" class="hidden text-xs rounded-lg px-3 py-2 mb-3 bg-rose-500/10 text-rose-700">Le tabelle degli interventi non sono ancora state create sul database.</p>
+      <div id="int-skeleton" class="space-y-2.5">
+        <div class="skeleton h-24 w-full"></div>
+        <div class="skeleton h-24 w-full"></div>
+      </div>
+      <div id="int-list" class="hidden space-y-4 pb-24"></div>
+    </section>
+
+    <section id="view-dashboard" class="hidden" data-admin-only>
+      <!-- Filtro periodo: vale per la vita utile e per entrambi gli elenchi. "Personalizzato" apre il calendario dell'app. -->
+      <div class="flex items-center gap-2 mb-4">
+        <div class="flex-1 min-w-0">
+          <select id="dash-period-select" data-reselect="true" aria-label="Periodo" class="w-full rounded-lg bg-graphite-800 border border-graphite-700 text-sm px-2.5 py-1.5 focus:border-amber-400 outline-none min-h-[44px]">
+            <option value="7d">Ultimi 7 giorni</option>
+            <option value="30d" selected>Ultimi 30 giorni</option>
+            <option value="3m">Ultimi 3 mesi</option>
+            <option value="6m">Ultimi 6 mesi</option>
+            <option value="12m">Ultimi 12 mesi</option>
+            <option value="all">Totale</option>
+            <option value="custom">Personalizzato…</option>
+          </select>
+        </div>
+        <button id="dash-export-btn" type="button" aria-label="Esporta report" title="Esporta in Excel"
+          class="shrink-0 w-11 h-11 rounded-lg bg-graphite-800 border border-graphite-700 text-graphite-400 hover:text-amber-400 hover:border-amber-400 flex items-center justify-center transition-colors">
+          <i data-lucide="download" class="w-5 h-5" stroke-width="2"></i>
+        </button>
+      </div>
+
+      <h3 class="font-display font-semibold uppercase tracking-wide text-sm text-graphite-400 mb-2">Vita utile ricambi</h3>
+      <div id="dash-lifespan" class="card-plate rounded-xl p-4 mb-5">
+        <div class="skeleton h-4 w-full"></div>
+      </div>
+
+      <h3 class="font-display font-semibold uppercase tracking-wide text-sm text-graphite-400 mb-2">Movimenti</h3>
+      <!-- Stesso controllo segmentato di Cuscinetti/Cinghie/Ricambi: il rettangolo blu scorre tra le due voci -->
+      <div id="report-seg" class="seg flex w-full rounded-lg border border-graphite-700 bg-graphite-800 p-0.5 mb-3" role="tablist">
+        <span class="seg-indicator" aria-hidden="true"></span>
+        <button type="button" data-report-tab="deposito" class="category-tab category-tab-active flex-1 min-w-0 rounded-md min-h-[44px] px-1.5 py-1.5 flex items-center justify-center text-center leading-tight text-xs font-display font-semibold uppercase tracking-wide">Depositi</button>
+        <button type="button" data-report-tab="prelievo" class="category-tab flex-1 min-w-0 rounded-md min-h-[44px] px-1.5 py-1.5 flex items-center justify-center text-center leading-tight text-xs font-display font-semibold uppercase tracking-wide">Prelievi</button>
+      </div>
+      <div id="report-skeleton" class="card-plate rounded-xl p-4 space-y-3">
+        <div class="skeleton h-10 w-full"></div>
+        <div class="skeleton h-10 w-full"></div>
+        <div class="skeleton h-10 w-full"></div>
+      </div>
+      <div id="report-lists" class="hidden">
+        <div id="report-list-deposito" class="card-plate rounded-xl p-2"></div>
+        <div id="report-list-prelievo" class="hidden card-plate rounded-xl p-2"></div>
+      </div>
+    </section>
+
+    <!-- ============ VISTA IMPOSTAZIONI ============ -->
+    <section id="view-settings" class="hidden">
+
+      <!-- Account: in cima, lontano dalle azioni che cancellano dati -->
+      <div class="set-account card-plate rounded-xl p-3.5 mb-5 flex items-center gap-3">
+        <span class="set-ico set-ico--lg"><i data-lucide="user-round" class="w-5 h-5" stroke-width="2"></i></span>
+        <div class="min-w-0 flex-1">
+          <p id="settings-user-name" class="font-medium text-graphite-100 truncate">—</p>
+          <p id="settings-user-role" class="text-xs text-graphite-500 mt-0.5">—</p>
+        </div>
+        <button id="logout-btn" type="button" class="shrink-0 inline-flex items-center gap-1.5 rounded-lg border border-rose-500/40 text-rose-700 hover:bg-rose-50 px-3 py-2 text-xs font-display font-semibold uppercase tracking-wide transition-colors min-h-[44px]">
+          <i data-lucide="log-out" class="w-4 h-4" stroke-width="2"></i>Esci
+        </button>
+      </div>
+
+      <div data-admin-only class="hidden">
+        <button id="settings-report-btn" type="button" class="settings-report-hero press-spring w-full flex items-center gap-3 rounded-xl px-4 py-3 mb-5 text-left text-white">
+          <span class="relative shrink-0 w-10 h-10 rounded-lg bg-white/15 flex items-center justify-center">
+            <i data-lucide="chart-column" class="w-6 h-6" stroke-width="2.2"></i>
+          </span>
+          <span class="relative min-w-0 flex-1">
+            <span class="block font-display font-bold text-lg uppercase tracking-wide leading-tight">Report</span>
+            <span class="block text-xs text-white/80">Vita utile dei ricambi e movimenti</span>
+          </span>
+          <i data-lucide="chevron-right" class="relative w-5 h-5 shrink-0 text-white/80"></i>
+        </button>
+      <div class="set-group">
+        <h3 class="set-group-title">Persone</h3>
+        <div class="card-plate rounded-xl overflow-hidden">
+          <button id="users-manage-btn" type="button" class="set-row">
+            <span class="set-ico"><i data-lucide="users" class="w-[18px] h-[18px]" stroke-width="2"></i></span>
+            <span class="set-text"><span class="set-title font-display">Gestione utenti</span></span>
+            <i data-lucide="chevron-right" class="w-4 h-4 text-graphite-500 shrink-0"></i>
+          </button>
+          <button id="operatori-manage-btn" type="button" class="set-row">
+            <span class="set-ico"><i data-lucide="hard-hat" class="w-[18px] h-[18px]" stroke-width="2"></i></span>
+            <span class="set-text"><span class="set-title font-display">Operatori</span></span>
+            <i data-lucide="chevron-right" class="w-4 h-4 text-graphite-500 shrink-0"></i>
+          </button>
+          <div data-log-viewer class="hidden">
+            <button id="activity-log-btn" type="button" class="set-row">
+              <span class="set-ico"><i data-lucide="clipboard-list" class="w-[18px] h-[18px]" stroke-width="2"></i></span>
+              <span class="set-text"><span class="set-title font-display">Registro attività</span><span class="set-sub">Accessi e azioni di ogni utente</span></span>
+              <i data-lucide="chevron-right" class="w-4 h-4 text-graphite-500 shrink-0"></i>
+            </button>
+          </div>
+        </div>
+      </div>
+      <div class="set-group">
+        <h3 class="set-group-title">Reparto e magazzino</h3>
+        <div class="card-plate rounded-xl overflow-hidden">
+          <button id="machines-manage-btn" type="button" class="set-row">
+            <span class="set-ico"><i data-lucide="cog" class="w-[18px] h-[18px]" stroke-width="2"></i></span>
+            <span class="set-text"><span class="set-title font-display">Gestione macchine</span></span>
+            <i data-lucide="chevron-right" class="w-4 h-4 text-graphite-500 shrink-0"></i>
+          </button>
+          <button id="shelves-manage-btn" type="button" class="set-row">
+            <span class="set-ico"><i data-lucide="shelving-unit" class="w-[18px] h-[18px]" stroke-width="2"></i></span>
+            <span class="set-text"><span class="set-title font-display">Gestione scaffali</span></span>
+            <i data-lucide="chevron-right" class="w-4 h-4 text-graphite-500 shrink-0"></i>
+          </button>
+          <button id="rapidi-manage-btn" type="button" class="set-row">
+            <span class="set-ico"><i data-lucide="zap" class="w-[18px] h-[18px]" stroke-width="2"></i></span>
+            <span class="set-text"><span class="set-title font-display">Interventi rapidi</span></span>
+            <i data-lucide="chevron-right" class="w-4 h-4 text-graphite-500 shrink-0"></i>
+          </button>
+          <button id="excel-import-manage-btn" type="button" class="set-row">
+            <span class="set-ico"><i data-lucide="file-spreadsheet" class="w-[18px] h-[18px]" stroke-width="2"></i></span>
+            <span class="set-text"><span class="set-title font-display">Carica da Excel</span></span>
+            <i data-lucide="chevron-right" class="w-4 h-4 text-graphite-500 shrink-0"></i>
+          </button>
+        </div>
+      </div>
+      </div>
+      <div class="set-group">
+        <p class="set-group-title">Notifiche</p>
+        <div class="card-plate">
+          <div id="push-chat-row">
+          <label class="set-row cursor-pointer select-none">
+            <span class="set-ico"><i data-lucide="messages-square" class="w-[18px] h-[18px]" stroke-width="2"></i></span>
+            <span class="set-text"><span class="set-title font-display">Chat</span><span id="push-chat-sub" class="set-sub">Nuovi messaggi</span></span>
+            <span class="relative inline-block w-11 h-6 shrink-0">
+              <input id="push-chat-toggle" type="checkbox" class="peer sr-only">
+              <span class="absolute inset-0 rounded-full bg-graphite-700 peer-checked:bg-amber-400 transition-colors"></span>
+              <span class="absolute left-0.5 top-0.5 w-5 h-5 rounded-full bg-white shadow transition-transform peer-checked:translate-x-5"></span>
+            </span>
+          </label>
+          </div>
+          <div id="push-social-row">
+          <label class="set-row cursor-pointer select-none">
+            <span class="set-ico"><i data-lucide="message-circle" class="w-[18px] h-[18px]" stroke-width="2"></i></span>
+            <span class="set-text"><span class="set-title font-display">Reazioni e commenti</span><span id="push-social-sub" class="set-sub">Sulle tue attività</span></span>
+            <span class="relative inline-block w-11 h-6 shrink-0">
+              <input id="push-social-toggle" type="checkbox" class="peer sr-only">
+              <span class="absolute inset-0 rounded-full bg-graphite-700 peer-checked:bg-amber-400 transition-colors"></span>
+              <span class="absolute left-0.5 top-0.5 w-5 h-5 rounded-full bg-white shadow transition-transform peer-checked:translate-x-5"></span>
+            </span>
+          </label>
+          </div>
+          <div id="push-row">
+          <label class="set-row cursor-pointer select-none">
+            <span class="set-ico"><i data-lucide="bell-ring" class="w-[18px] h-[18px]" stroke-width="2"></i></span>
+            <span class="set-text"><span class="set-title font-display">Nuovi interventi</span><span id="push-sub" class="set-sub">Da effettuare</span></span>
+            <span class="relative inline-block w-11 h-6 shrink-0">
+              <input id="push-toggle" type="checkbox" class="peer sr-only">
+              <span class="absolute inset-0 rounded-full bg-graphite-700 peer-checked:bg-amber-400 transition-colors"></span>
+              <span class="absolute left-0.5 top-0.5 w-5 h-5 rounded-full bg-white shadow transition-transform peer-checked:translate-x-5"></span>
+            </span>
+          </label>
+          </div>
+          <div id="push-scorta-row">
+          <label class="set-row cursor-pointer select-none">
+            <span class="set-ico"><i data-lucide="package-minus" class="w-[18px] h-[18px]" stroke-width="2"></i></span>
+            <span class="set-text"><span class="set-title font-display">Sotto scorta</span><span id="push-scorta-sub" class="set-sub">Articoli sotto il minimo</span></span>
+            <span class="relative inline-block w-11 h-6 shrink-0">
+              <input id="push-scorta-toggle" type="checkbox" class="peer sr-only">
+              <span class="absolute inset-0 rounded-full bg-graphite-700 peer-checked:bg-amber-400 transition-colors"></span>
+              <span class="absolute left-0.5 top-0.5 w-5 h-5 rounded-full bg-white shadow transition-transform peer-checked:translate-x-5"></span>
+            </span>
+          </label>
+          </div>
+        </div>
+      </div>
+      <div class="set-group">
+        <p class="set-group-title">Orario notifiche</p>
+        <div class="card-plate">
+          <div id="push-notte-row">
+          <label class="set-row cursor-pointer select-none">
+            <span class="set-ico"><i data-lucide="moon" class="w-[18px] h-[18px]" stroke-width="2"></i></span>
+            <span class="set-text"><span class="set-title font-display">Ricevi anche di notte</span><span id="push-notte-sub" class="set-sub">Dalle 22 alle 7, per le voci attive sopra</span></span>
+            <span class="relative inline-block w-11 h-6 shrink-0">
+              <input id="push-notte-toggle" type="checkbox" class="peer sr-only">
+              <span class="absolute inset-0 rounded-full bg-graphite-700 peer-checked:bg-amber-400 transition-colors"></span>
+              <span class="absolute left-0.5 top-0.5 w-5 h-5 rounded-full bg-white shadow transition-transform peer-checked:translate-x-5"></span>
+            </span>
+          </label>
+          </div>
+        </div>
+      </div>
+      <div class="set-group">
+        <h3 class="set-group-title">Preferenze</h3>
+        <div class="card-plate rounded-xl overflow-hidden">
+          <label class="set-row cursor-pointer select-none">
+            <span class="set-ico"><i data-lucide="volume-2" class="w-[18px] h-[18px]" stroke-width="2"></i></span>
+            <span class="set-text"><span class="set-title font-display">Suoni</span></span>
+            <span class="relative inline-block w-11 h-6 shrink-0">
+              <input id="feedback-sound-toggle" type="checkbox" checked class="peer sr-only">
+              <span class="absolute inset-0 rounded-full bg-graphite-700 peer-checked:bg-amber-400 transition-colors"></span>
+              <span class="absolute left-0.5 top-0.5 w-5 h-5 rounded-full bg-white shadow transition-transform peer-checked:translate-x-5"></span>
+            </span>
+          </label>
+          <div id="feedback-haptics-row">
+          <label class="set-row cursor-pointer select-none">
+            <span class="set-ico"><i data-lucide="vibrate" class="w-[18px] h-[18px]" stroke-width="2"></i></span>
+            <span class="set-text"><span class="set-title font-display">Vibrazione</span></span>
+            <span class="relative inline-block w-11 h-6 shrink-0">
+              <input id="feedback-haptics-toggle" type="checkbox" checked class="peer sr-only">
+              <span class="absolute inset-0 rounded-full bg-graphite-700 peer-checked:bg-amber-400 transition-colors"></span>
+              <span class="absolute left-0.5 top-0.5 w-5 h-5 rounded-full bg-white shadow transition-transform peer-checked:translate-x-5"></span>
+            </span>
+          </label>
+          </div>
+          <div id="passkey-row">
+          <label class="set-row cursor-pointer select-none">
+            <span class="set-ico"><i data-lucide="fingerprint" class="w-[18px] h-[18px]" stroke-width="2"></i></span>
+            <span class="set-text"><span class="set-title font-display">Accesso con impronta</span><span id="passkey-sub" class="set-sub">Entra con impronta o volto al posto della password, su questo telefono.</span></span>
+            <span class="relative inline-block w-11 h-6 shrink-0">
+              <input id="passkey-toggle" type="checkbox" class="peer sr-only">
+              <span class="absolute inset-0 rounded-full bg-graphite-700 peer-checked:bg-amber-400 transition-colors"></span>
+              <span class="absolute left-0.5 top-0.5 w-5 h-5 rounded-full bg-white shadow transition-transform peer-checked:translate-x-5"></span>
+            </span>
+          </label>
+          </div>
+        </div>
+      </div>
+      <div class="set-group">
+        <h3 class="set-group-title">App e dati</h3>
+        <div class="card-plate rounded-xl overflow-hidden">
+          <button id="settings-refresh-btn" type="button" class="set-row">
+            <span class="set-ico"><i data-lucide="refresh-cw" class="w-[18px] h-[18px]" stroke-width="2"></i></span>
+            <span class="set-text"><span class="set-title font-display">Aggiorna</span><span class="set-sub">Ricarica i dati e cerca una nuova versione dell'app</span></span>
+          </button>
+          <p id="settings-refresh-status" class="set-status"></p>
+          <button id="settings-social-tour-btn" type="button" class="set-row">
+            <span class="set-ico"><i data-lucide="message-circle" class="w-[18px] h-[18px]" stroke-width="2"></i></span>
+            <span class="set-text"><span class="set-title font-display">Rivedi il tour</span><span class="set-sub">Come si reagisce e si commenta, con una prova guidata: reazioni e commenti di prova non vengono inviati a nessuno</span></span>
+          </button>
+          <button id="settings-pdf-cache-btn" type="button" class="set-row">
+            <span class="set-ico"><i data-lucide="trash-2" class="w-[18px] h-[18px]" stroke-width="2"></i></span>
+            <span class="set-text"><span class="set-title font-display">Svuota cache PDF</span><span class="set-sub">Libera spazio: i manuali si riscaricano al prossimo uso</span></span>
+          </button>
+          <p id="settings-pdf-cache-status" class="set-status"></p>
+        </div>
+      </div>
+      <div data-admin-only class="hidden">
+      <div class="set-group">
+        <h3 class="set-group-title set-group-title--danger">Zona pericolosa</h3>
+        <div class="card-plate rounded-xl overflow-hidden border-2 border-rose-500/25">
+          <button id="history-manage-btn" type="button" class="set-row set-row--danger">
+            <span class="set-ico"><i data-lucide="history" class="w-[18px] h-[18px]" stroke-width="2"></i></span>
+            <span class="set-text"><span class="set-title font-display">Gestione cronologia movimenti</span></span>
+            <i data-lucide="chevron-right" class="w-4 h-4 text-graphite-500 shrink-0"></i>
+          </button>
+        </div>
+      </div>
+      </div>
+    </section>
+
+    <!-- =================== MODALE GESTIONE MACCHINE (Admin) =================== -->
+    <div id="machines-modal" class="modal-overlay hidden fixed inset-0 z-[92] flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-sm px-0 sm:px-4">
+      <div class="modal-panel w-full sm:max-w-md bg-graphite-900 border border-graphite-700 rounded-t-2xl sm:rounded-2xl max-h-[85vh] flex flex-col">
+        <div data-sheet-drag class="sheet-grabber sm:hidden"><span class="sheet-grabber-pill"></span></div>
+        <div data-sheet-drag class="flex items-center justify-between px-5 pb-3 pt-1 sm:pt-3 border-b border-graphite-800 shrink-0">
+          <h3 class="font-display font-bold text-lg uppercase tracking-wide">Gestione macchine</h3>
+          <button id="machines-modal-close" aria-label="Chiudi" class="modal-close modal-close--on-light">
+            <i data-lucide="x" class="w-6 h-6" stroke-width="2.5"></i>
+          </button>
+        </div>
+        <div class="flex-1 overflow-y-auto px-5 py-4">
+          <p class="text-xs text-graphite-500 mb-2">Le macchine registrate qui compaiono nel form articolo e nel filtro "per macchina".</p>
+          <p id="machines-notice" class="hidden text-xs rounded-lg px-3 py-2 mb-2 bg-rose-500/10 text-rose-700">La tabella delle macchine non è ancora stata creata sul database: finché non viene creata non si possono aggiungere macchine.</p>
+          <form id="machine-form" class="flex gap-2 mb-3">
+            <input id="machine-name-input" type="text" maxlength="60" autocomplete="off" placeholder="Nome della nuova macchina"
+              class="flex-1 min-w-0 rounded-lg bg-graphite-800 border border-graphite-700 px-3.5 py-2.5 text-sm focus:border-amber-400 outline-none transition-colors">
+            <button id="machine-add-btn" type="submit" class="press-spring shrink-0 rounded-lg bg-amber-400 hover:bg-amber-300 text-white font-display font-semibold uppercase tracking-wide text-xs px-4 min-h-[44px]">Aggiungi</button>
+          </form>
+          <div id="machines-list-skeleton" class="space-y-2">
+            <div class="skeleton h-12 w-full"></div>
+            <div class="skeleton h-12 w-full"></div>
+          </div>
+          <div id="machines-list" class="hidden space-y-2"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- =================== MODALE GESTIONE SCAFFALI (Admin) =================== -->
+    <div id="shelves-modal" class="modal-overlay hidden fixed inset-0 z-[92] flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-sm px-0 sm:px-4">
+      <div class="modal-panel w-full sm:max-w-md bg-graphite-900 border border-graphite-700 rounded-t-2xl sm:rounded-2xl max-h-[85vh] flex flex-col">
+        <div data-sheet-drag class="sheet-grabber sm:hidden"><span class="sheet-grabber-pill"></span></div>
+        <div data-sheet-drag class="flex items-center justify-between px-5 pb-3 pt-1 sm:pt-3 border-b border-graphite-800 shrink-0">
+          <h3 class="font-display font-bold text-lg uppercase tracking-wide">Gestione scaffali</h3>
+          <button id="shelves-modal-close" aria-label="Chiudi" class="modal-close modal-close--on-light">
+            <i data-lucide="x" class="w-6 h-6" stroke-width="2.5"></i>
+          </button>
+        </div>
+        <div class="flex-1 overflow-y-auto px-5 py-4">
+          <p class="text-xs text-graphite-500 mb-2">Gli scaffali registrati qui compaiono nella tendina "Locazione magazzino" del form articolo. Ogni scaffale sta in un'area: tocca l'area di uno scaffale per cambiarla.</p>
+          <p id="shelves-notice" class="hidden text-xs rounded-lg px-3 py-2 mb-2 bg-rose-500/10 text-rose-700">La tabella degli scaffali non è ancora stata creata sul database: finché non viene creata non si possono aggiungere scaffali.</p>
+          <form id="shelf-form" class="mb-3 space-y-2">
+            <div class="flex gap-2">
+              <input id="shelf-name-input" type="text" maxlength="60" autocomplete="off" placeholder="Nome del nuovo scaffale"
+                class="flex-1 min-w-0 rounded-lg bg-graphite-800 border border-graphite-700 px-3.5 py-2.5 text-sm focus:border-amber-400 outline-none transition-colors">
+              <button id="shelf-add-btn" type="submit" class="press-spring shrink-0 rounded-lg bg-amber-400 hover:bg-amber-300 text-white font-display font-semibold uppercase tracking-wide text-xs px-4 min-h-[44px]">Aggiungi</button>
+            </div>
+            <div id="shelf-area-toggle" role="group" aria-label="Area del nuovo scaffale" class="flex gap-2">
+              <button type="button" data-area="Magazzino" aria-pressed="true" class="shelf-area-opt flex-1 rounded-lg border px-3 py-2 text-xs font-display font-semibold uppercase tracking-wide min-h-[44px] transition-colors">Magazzino</button>
+              <button type="button" data-area="Ufficio tecnico" aria-pressed="false" class="shelf-area-opt flex-1 rounded-lg border px-3 py-2 text-xs font-display font-semibold uppercase tracking-wide min-h-[44px] transition-colors">Ufficio tecnico</button>
+            </div>
+          </form>
+          <div id="shelves-list-skeleton" class="space-y-2">
+            <div class="skeleton h-12 w-full"></div>
+            <div class="skeleton h-12 w-full"></div>
+          </div>
+          <div id="shelves-list" class="hidden space-y-2"></div>
+        </div>
+      </div>
+    </div>
+
+
+    <!-- =================== MODALE GESTIONE UTENTI (Admin) =================== -->
+    <div id="users-modal" class="modal-overlay hidden fixed inset-0 z-[92] flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-sm px-0 sm:px-4">
+      <div class="modal-panel w-full sm:max-w-md bg-graphite-900 border border-graphite-700 rounded-t-2xl sm:rounded-2xl max-h-[85vh] flex flex-col">
+        <div data-sheet-drag class="sheet-grabber sm:hidden"><span class="sheet-grabber-pill"></span></div>
+        <div data-sheet-drag class="flex items-center justify-between px-5 pb-3 pt-1 sm:pt-3 border-b border-graphite-800 shrink-0">
+          <h3 class="font-display font-bold text-lg uppercase tracking-wide">Gestione utenti</h3>
+          <button id="users-modal-close" aria-label="Chiudi" class="modal-close modal-close--on-light">
+            <i data-lucide="x" class="w-6 h-6" stroke-width="2.5"></i>
+          </button>
+        </div>
+        <div class="flex-1 overflow-y-auto px-5 py-4">
+          <p class="text-xs text-graphite-500 mb-3">Il nome e cognome impostato qui compare nei report al posto dell'email.</p>
+          <div id="users-list-skeleton" class="space-y-2">
+            <div class="skeleton h-16 w-full"></div>
+            <div class="skeleton h-16 w-full"></div>
+          </div>
+          <div id="users-list" class="hidden space-y-2"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- =================== MODALE REGISTRO ATTIVITÀ (solo account autorizzato) =================== -->
+    <div id="activity-log-modal" class="modal-overlay hidden fixed inset-0 z-[92] flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-sm px-0 sm:px-4">
+      <div class="modal-panel w-full sm:max-w-lg bg-graphite-900 border border-graphite-700 rounded-t-2xl sm:rounded-2xl max-h-[90vh] flex flex-col">
+        <div data-sheet-drag class="sheet-grabber sm:hidden"><span class="sheet-grabber-pill"></span></div>
+        <div data-sheet-drag class="flex items-center justify-between gap-2 px-5 pb-3 pt-1 sm:pt-3 border-b border-graphite-800 shrink-0">
+          <h3 class="font-display font-bold text-lg uppercase tracking-wide">Registro attività</h3>
+          <div class="flex items-center gap-1">
+            <button id="activity-log-refresh" type="button" aria-label="Aggiorna" title="Aggiorna" class="modal-close modal-close--on-light">
+              <i data-lucide="refresh-cw" class="w-5 h-5" stroke-width="2.25"></i>
+            </button>
+            <button id="activity-log-close" type="button" aria-label="Chiudi" class="modal-close modal-close--on-light">
+              <i data-lucide="x" class="w-6 h-6" stroke-width="2.5"></i>
+            </button>
+          </div>
+        </div>
+        <div class="flex gap-2 px-4 pt-3 shrink-0">
+          <button type="button" data-activity-tab="tutto" class="history-tab history-tab-active flex-1 rounded-lg py-2 px-1 whitespace-nowrap text-xs font-display font-semibold uppercase tracking-wide border border-graphite-700 min-h-[44px]">Tutto</button>
+          <button type="button" data-activity-tab="accessi" class="history-tab flex-1 rounded-lg py-2 px-1 whitespace-nowrap text-xs font-display font-semibold uppercase tracking-wide border border-graphite-700 min-h-[44px]">Accessi</button>
+          <button type="button" data-activity-tab="azioni" class="history-tab flex-1 rounded-lg py-2 px-1 whitespace-nowrap text-xs font-display font-semibold uppercase tracking-wide border border-graphite-700 min-h-[44px]">Azioni</button>
+        </div>
+        <div class="grid grid-cols-2 gap-2 px-4 pt-2 shrink-0">
+          <select id="activity-log-user" aria-label="Utente" class="w-full rounded-lg bg-graphite-800 border border-graphite-700 text-sm px-2.5 py-1.5 focus:border-amber-400 outline-none min-h-[44px]">
+            <option value="">Tutti gli utenti</option>
+          </select>
+          <select id="activity-log-period" aria-label="Periodo" class="w-full rounded-lg bg-graphite-800 border border-graphite-700 text-sm px-2.5 py-1.5 focus:border-amber-400 outline-none min-h-[44px]">
+            <option value="1">Oggi</option>
+            <option value="7" selected>Ultimi 7 giorni</option>
+            <option value="30">Ultimi 30 giorni</option>
+            <option value="all">Tutto</option>
+          </select>
+        </div>
+        <p id="activity-log-count" class="px-5 pt-3 pb-1 text-xs text-graphite-500 shrink-0">&nbsp;</p>
+        <div id="activity-log-skeleton" class="space-y-2 px-4 py-2">
+          <div class="skeleton h-16 w-full"></div>
+          <div class="skeleton h-16 w-full"></div>
+          <div class="skeleton h-16 w-full"></div>
+        </div>
+        <div id="activity-log-list" class="hidden flex-1 overflow-y-auto px-4 pb-4"></div>
+      </div>
+    </div>
+
+    <!-- =================== MODALE CARICA DA EXCEL (Admin) =================== -->
+    <div id="excel-import-modal" class="modal-overlay hidden fixed inset-0 z-[92] flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-sm px-0 sm:px-4">
+      <div class="modal-panel w-full sm:max-w-md bg-graphite-900 border border-graphite-700 rounded-t-2xl sm:rounded-2xl max-h-[85vh] flex flex-col">
+        <div data-sheet-drag class="sheet-grabber sm:hidden"><span class="sheet-grabber-pill"></span></div>
+        <div data-sheet-drag class="flex items-center justify-between px-5 pb-3 pt-1 sm:pt-3 border-b border-graphite-800 shrink-0">
+          <h3 class="font-display font-bold text-lg uppercase tracking-wide">Carica da Excel</h3>
+          <button id="excel-import-modal-close" aria-label="Chiudi" class="modal-close modal-close--on-light">
+            <i data-lucide="x" class="w-6 h-6" stroke-width="2.5"></i>
+          </button>
+        </div>
+        <div class="flex-1 overflow-y-auto px-5 py-4">
+          <p class="text-xs text-graphite-500 mb-3">Scegli la sezione del magazzino in cui importare il file.</p>
+          <div class="grid grid-cols-3 gap-2 mb-4">
+            <button type="button" data-import-category-tab="cuscinetti" class="import-category-tab card-plate rounded-lg min-h-[44px] px-1.5 py-1.5 flex items-center justify-center text-center leading-tight text-xs font-display font-semibold uppercase tracking-wide border-2 border-graphite-700">Cuscinetti</button>
+            <button type="button" data-import-category-tab="cinghie" class="import-category-tab card-plate rounded-lg min-h-[44px] px-1.5 py-1.5 flex items-center justify-center text-center leading-tight text-xs font-display font-semibold uppercase tracking-wide border-2 border-graphite-700">Cinghie</button>
+            <button type="button" data-import-category-tab="pezzi_ricambio" class="import-category-tab card-plate rounded-lg min-h-[44px] px-1.5 py-1.5 flex items-center justify-center text-center leading-tight text-xs font-display font-semibold uppercase tracking-wide border-2 border-graphite-700">Ricambi tecnici</button>
+          </div>
+          <div id="product-import-wrap" class="hidden card-plate rounded-xl p-4">
+            <div class="flex items-center justify-between gap-3 mb-1.5">
+              <p class="font-display font-semibold uppercase tracking-wide text-sm text-graphite-200">Carica file</p>
+              <label id="product-import-label" for="product-import-input" class="cursor-pointer shrink-0 rounded-lg bg-graphite-700 hover:bg-graphite-600 text-graphite-100 text-xs font-display font-semibold uppercase tracking-wide px-3 py-2 transition-colors">
+                Scegli file .xlsx
+              </label>
+              <input id="product-import-input" type="file" accept=".xlsx,.xls" class="hidden">
+            </div>
+            <p id="product-import-hint" class="text-xs text-graphite-500 leading-relaxed"></p>
+            <p id="product-import-result" class="hidden text-xs mt-2 rounded-lg px-3 py-2"></p>
+          </div>
+          <div id="product-import-pending" class="hidden card-plate rounded-xl p-4 text-sm text-graphite-500">
+            Import da Excel non ancora configurato per questa categoria — inventario in sospeso. Puoi comunque aggiungere articoli manualmente dal Magazzino con "+ Nuovo".
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- =================== MODALE GESTIONE CRONOLOGIA (Admin) =================== -->
+    <div id="history-manage-modal" class="modal-overlay hidden fixed inset-0 z-[92] flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-sm px-0 sm:px-4">
+      <div class="modal-panel w-full sm:max-w-md bg-graphite-900 border border-graphite-700 rounded-t-2xl sm:rounded-2xl max-h-[85vh] flex flex-col">
+        <div data-sheet-drag class="sheet-grabber sm:hidden"><span class="sheet-grabber-pill"></span></div>
+        <div data-sheet-drag class="flex items-center justify-between px-5 pb-3 pt-1 sm:pt-3 border-b border-graphite-800 shrink-0">
+          <h3 class="font-display font-bold text-lg uppercase tracking-wide leading-tight">Gestione cronologia movimenti</h3>
+          <button id="history-manage-close" aria-label="Chiudi" class="modal-close modal-close--on-light">
+            <i data-lucide="x" class="w-6 h-6" stroke-width="2.5"></i>
+          </button>
+        </div>
+        <div class="flex gap-2 px-4 pt-3 shrink-0">
+          <button type="button" data-history-manage-tab="tutti" class="history-tab history-tab-active flex-1 rounded-lg py-2 px-1 whitespace-nowrap text-xs font-display font-semibold uppercase tracking-wide border border-graphite-700 min-h-[44px]">Tutti</button>
+          <button type="button" data-history-manage-tab="deposito" class="history-tab flex-1 rounded-lg py-2 px-1 whitespace-nowrap text-xs font-display font-semibold uppercase tracking-wide border border-graphite-700 min-h-[44px]">Depositi</button>
+          <button type="button" data-history-manage-tab="prelievo" class="history-tab flex-1 rounded-lg py-2 px-1 whitespace-nowrap text-xs font-display font-semibold uppercase tracking-wide border border-graphite-700 min-h-[44px]">Prelievi</button>
+        </div>
+        <div id="history-manage-skeleton" class="space-y-2 px-4 py-3">
+          <div class="skeleton h-14 w-full"></div>
+          <div class="skeleton h-14 w-full"></div>
+          <div class="skeleton h-14 w-full"></div>
+        </div>
+        <div id="history-manage-list" class="hidden flex-1 overflow-y-auto px-4 py-3"></div>
+        <div id="history-manage-actionbar" class="hidden shrink-0 flex items-center justify-between gap-3 px-4 py-3 border-t border-graphite-800 bg-graphite-900">
+          <span id="history-manage-count" class="text-xs text-graphite-400">0 selezionati</span>
+          <button id="history-manage-delete-btn" type="button" class="shrink-0 flex items-center gap-2 rounded-lg border border-rose-500/40 text-rose-700 hover:bg-rose-50 px-4 py-2.5 text-sm font-display font-semibold uppercase tracking-wide transition-colors min-h-[44px] disabled:opacity-40 disabled:pointer-events-none">
+            <i data-lucide="trash-2" class="w-4 h-4" stroke-width="2"></i>
+            Elimina selezionati
+          </button>
+        </div>
+      </div>
+    </div>
+
+  </main>
+
+  <!-- Bottom navigation (mobile-first) -->
+  <nav class="nav-glass fixed bottom-0 inset-x-0 z-40">
+    <!-- Solo desktop: logo MATE come nella schermata di accesso (ingranaggio/corona che ruota dietro la M). Stili: blocco ".mate-" in style.css + ".nav-brand" in desktop.css -->
+    <div class="nav-brand hidden lg:block">
+      <div class="mate-brand">
+        <div class="mate-title" role="img" aria-label="MATE, Magazzino Tecnico">
+          <span class="mate-logo-wrap">
+            <span class="mate-gear-win mate-gear-win-t" aria-hidden="true"><span class="mate-gear-pop"><span class="mate-gear-shadow"></span><img class="mate-gear" src="./logo-gear.png" alt="" width="560" height="560" decoding="async"></span></span>
+            <span class="mate-gear-win mate-gear-win-b" aria-hidden="true"><span class="mate-gear-pop"><span class="mate-gear-shadow"></span><img class="mate-gear" src="./logo-gear.png" alt="" width="560" height="560" decoding="async"></span></span>
+            <img class="mate-layer mate-m" src="./logo-m.png" alt="" width="743" height="839" decoding="async">
+            <img class="mate-layer mate-text" src="./logo-text.png" alt="" width="743" height="839" decoding="async">
+            <img class="mate-layer mate-sub mate-sub-l" src="./logo-sub.png" alt="" width="743" height="839" decoding="async">
+            <img class="mate-layer mate-sub mate-sub-r" src="./logo-sub.png" alt="" width="743" height="839" decoding="async">
+            <span class="mate-shine" aria-hidden="true"><span class="mate-beam"></span></span>
+          </span>
+        </div>
+      </div>
+    </div>
+    <div class="nav-seg-wrap max-w-2xl mx-auto">
+      <div id="nav-seg" class="nav-seg seg seg-optional flex rounded-lg border border-graphite-700 bg-graphite-800 p-0.5" role="tablist">
+        <span class="seg-indicator" aria-hidden="true"></span>
+      <button type="button" data-nav-target="scanner" class="nav-item nav-active flex-1 min-w-0 rounded-md min-h-[56px] py-1.5 flex flex-col items-center justify-center gap-1 text-graphite-500">
+        <span class="nav-icon-wrap">
+          <svg class="nav-svg w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <g class="nav-mv-left"><path d="M8 3 4 7l4 4"/><path d="M4 7h16"/></g>
+            <g class="nav-mv-right"><path d="m16 13 4 4-4 4"/><path d="M20 17H4"/></g>
+          </svg>
+        </span>
+        <span class="ui-label whitespace-nowrap font-display font-semibold uppercase tracking-wide">Movimenti</span>
+      </button>
+      <button type="button" data-nav-target="products" class="nav-item flex-1 min-w-0 rounded-md min-h-[56px] py-1.5 flex flex-col items-center justify-center gap-1 text-graphite-500">
+        <span class="nav-icon-wrap">
+          <svg class="nav-svg w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M22 8.35V20a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V8.35A1 1 0 0 1 2.63 7.42l9-4.09a1 1 0 0 1 .74 0l9 4.09A1 1 0 0 1 22 8.35Z"/>
+            <path d="M6 21V11a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v10"/>
+            <clipPath id="nav-door-clip"><rect x="6.9" y="10.9" width="10.2" height="10.2"/></clipPath>
+            <g clip-path="url(#nav-door-clip)"><g class="nav-wh-shutter"><path d="M6 12.6h12"/><path d="M6 15.2h12"/><path d="M6 17.8h12"/><path d="M6 20.4h12"/></g></g>
+          </svg>
+        </span>
+        <span class="ui-label whitespace-nowrap font-display font-semibold uppercase tracking-wide">Magazzino</span>
+      </button>
+      <button type="button" data-nav-target="manuals" class="nav-item flex-1 min-w-0 rounded-md min-h-[56px] py-1.5 flex flex-col items-center justify-center gap-1 text-graphite-500">
+        <span class="nav-icon-wrap">
+          <svg class="nav-svg w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 7v14"/>
+            <path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/>
+            <path class="nav-bk-flap" d="M12 7a4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3Z"/>
+            <path class="nav-bk-flap" d="M12 7a4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3Z"/>
+            <path class="nav-bk-flap" d="M12 7a4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3Z"/>
+          </svg>
+        </span>
+        <span class="ui-label whitespace-nowrap font-display font-semibold uppercase tracking-wide">Manuali</span>
+      </button>
+      <button type="button" data-nav-target="interventi" class="nav-item flex-1 min-w-0 rounded-md min-h-[56px] py-1.5 flex flex-col items-center justify-center gap-1 text-graphite-500">
+        <span class="nav-icon-wrap">
+          <svg class="nav-svg w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M9 3h6a1 1 0 0 1 1 1v1H8V4a1 1 0 0 1 1-1z"/>
+            <path d="M8 5H6a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1h-2"/>
+            <path class="nav-nt-line nt-l1" pathLength="10" d="M8.5 11h7"/>
+            <path class="nav-nt-line nt-l2" pathLength="10" d="M8.5 14.5h7"/>
+            <path class="nav-nt-line nt-l3" pathLength="10" d="M8.5 18h4"/>
+            <g class="nav-nt-pen" aria-hidden="true"><path d="M0 0l3-3" stroke-width="1.6"/><circle r="0.9" fill="currentColor" stroke="none"/></g>
+          </svg>
+        </span>
+        <span class="ui-label whitespace-nowrap font-display font-semibold uppercase tracking-wide">Interventi</span>
+      </button>
+      </div>
+    </div>
+  </nav>
+</div>
+
+<!-- =================== SCHEDA ARTICOLO (sola lettura) ===================
+     Si apre toccando un articolo. Nessun campo da compilare: etichette a sinistra, valori
+     allineati a destra. Il pulsante tondo con la matita (solo Admin) apre il modale di modifica. -->
+<div id="product-detail-modal" class="modal-overlay hidden fixed inset-0 z-[89] flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-sm px-0 sm:px-4">
+  <div class="modal-panel w-full sm:max-w-md bg-graphite-900 border border-graphite-700 rounded-t-2xl sm:rounded-2xl max-h-[92vh] flex flex-col">
+    <div data-sheet-drag class="sheet-grabber sm:hidden"><span class="sheet-grabber-pill"></span></div>
+    <div data-sheet-drag class="flex items-center justify-between px-5 pb-3 pt-1 sm:pt-3 border-b border-graphite-800 shrink-0">
+      <h3 class="font-display font-bold text-lg uppercase tracking-wide">Dettaglio articolo</h3>
+      <button id="product-detail-close" type="button" aria-label="Chiudi" class="modal-close modal-close--on-light">
+        <i data-lucide="x" class="w-6 h-6" stroke-width="2.5"></i>
+      </button>
+    </div>
+
+    <div class="flex-1 overflow-y-auto p-5 space-y-3">
+      <!-- Testata: categoria, codice articolo e (solo Ricambi tecnici con manuale) pulsante manuale -->
+      <div class="card-plate rounded-xl p-4 flex items-center justify-between gap-3">
+        <div class="min-w-0">
+          <p id="product-detail-category" class="ui-label font-display font-semibold uppercase tracking-wide text-graphite-400"></p>
+          <p id="product-detail-code" class="font-display font-bold text-2xl leading-tight break-words mt-0.5"></p>
+        </div>
+        <button id="product-detail-manual-btn" type="button" aria-label="Apri manuale ricambi" title="Apri manuale ricambi e cerca il codice"
+          class="hidden press-spring shrink-0 w-12 h-12 rounded-xl border border-amber-500/30 bg-amber-400/10 hover:bg-amber-400/15 text-amber-300 flex items-center justify-center transition-colors">
+          <i data-lucide="book-open" class="w-6 h-6" stroke-width="1.8"></i>
+        </button>
+      </div>
+
+      <!-- Descrizione: solo per i Ricambi tecnici, subito sotto la testata, a piena larghezza -->
+      <div id="product-detail-descrizione-wrap" class="hidden card-plate rounded-xl p-4">
+        <p class="ui-label font-display font-semibold uppercase tracking-wide text-graphite-400">Descrizione</p>
+        <p id="product-detail-descrizione" class="font-display font-bold text-lg leading-tight break-words mt-1.5"></p>
+      </div>
+
+      <!-- Locazione e quantità: i due dati che servono di più, in grande -->
+      <div class="grid grid-cols-[minmax(0,1fr)_7.5rem] items-start gap-3">
+        <div class="card-plate rounded-xl p-4 min-w-0">
+          <p id="product-detail-locazione-label" class="ui-label font-display font-semibold uppercase tracking-wide text-graphite-400">Locazione</p>
+          <!-- Una riga per scaffale (con la quantità di ciascuno se l'articolo sta su più scaffali) -->
+          <div id="product-detail-locazione" class="font-display font-bold text-xl leading-tight break-words mt-1.5 space-y-1.5"></div>
+        </div>
+        <div class="card-plate rounded-xl p-4 min-w-0 self-start">
+          <p id="product-detail-quantita-label" class="ui-label font-display font-semibold uppercase tracking-wide text-graphite-400">Quantità disponibile</p>
+          <div class="flex flex-wrap items-center gap-x-2 gap-y-1 mt-1.5">
+            <span id="product-detail-quantita" class="inline-block px-3 py-0.5 rounded-full font-mono font-bold text-xl"></span>
+            <span id="product-detail-lowstock" class="hidden ui-label whitespace-nowrap font-display font-semibold uppercase tracking-wide text-rose-700">sotto scorta</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Altri dati: una riga per campo, etichetta a sinistra e valore a destra -->
+      <dl id="product-detail-rows" class="card-plate rounded-xl"></dl>
+
+      <!-- Codici a barre: una scheda per codice, con anteprima disegnata e codice numerico sotto -->
+      <div id="product-detail-barcodes" class="space-y-3"></div>
+    </div>
+
+    <!-- Solo Admin: pulsante tondo di modifica, sola icona -->
+    <div data-admin-only class="hidden shrink-0 flex justify-end px-5 pt-1 pb-5">
+      <button id="product-detail-edit-btn" type="button" aria-label="Modifica articolo" title="Modifica articolo"
+        class="fab-round press-spring w-14 h-14 rounded-full bg-amber-400 hover:bg-amber-300 text-white flex items-center justify-center">
+        <i data-lucide="pencil" class="w-6 h-6" stroke-width="2"></i>
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- =================== MODALE ARTICOLO (Admin) =================== -->
+<div id="product-modal" class="modal-overlay hidden fixed inset-0 z-[90] flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-sm px-0 sm:px-4">
+  <div class="modal-panel w-full sm:max-w-md bg-graphite-900 border border-graphite-700 rounded-t-2xl sm:rounded-2xl max-h-[92vh] flex flex-col">
+    <div data-sheet-drag class="sheet-grabber sm:hidden"><span class="sheet-grabber-pill"></span></div>
+    <div data-sheet-drag class="flex items-center justify-between px-5 pb-3 pt-1 sm:pt-3 border-b border-graphite-800 shrink-0">
+      <h3 id="product-modal-title" class="font-display font-bold text-lg uppercase tracking-wide">Nuovo articolo</h3>
+      <button id="product-modal-close" aria-label="Chiudi" class="modal-close modal-close--on-light">
+        <i data-lucide="x" class="w-6 h-6" stroke-width="2.5"></i>
+      </button>
+    </div>
+
+    <div class="flex-1 overflow-y-auto">
+      <form id="product-form" class="p-5 space-y-4">
+      <div>
+        <label class="block text-xs font-display font-semibold uppercase tracking-wide text-graphite-400 mb-1.5">Categoria *</label>
+        <select id="product-categoria" required class="w-full rounded-lg bg-graphite-800 border border-graphite-700 px-3.5 py-2.5 text-sm focus:border-amber-400 outline-none transition-colors min-h-[44px]">
+          <option value="cuscinetti">Cuscinetti</option>
+          <option value="cinghie">Cinghie</option>
+          <option value="pezzi_ricambio">Ricambi tecnici</option>
+        </select>
+      </div>
+      <div>
+        <label class="block text-xs font-display font-semibold uppercase tracking-wide text-graphite-400 mb-1.5">Codice articolo *</label>
+        <input id="product-codice-articolo" required type="text" class="w-full rounded-lg bg-graphite-800 border border-graphite-700 px-3.5 py-2.5 font-mono text-sm focus:border-amber-400 outline-none transition-colors">
+      </div>
+      <!-- Descrizione facoltativa del codice articolo: solo per i Cuscinetti -->
+      <div id="product-descrizione-wrap" class="hidden">
+        <label for="product-descrizione" class="block text-xs font-display font-semibold uppercase tracking-wide text-graphite-400 mb-1.5">Descrizione <span class="normal-case font-normal text-graphite-500">(facoltativa)</span></label>
+        <input id="product-descrizione" type="text" maxlength="200" autocomplete="off" placeholder="es. Cuscinetto a sfere 6204 2RS" class="w-full rounded-lg bg-graphite-800 border border-graphite-700 px-3.5 py-2.5 text-sm focus:border-amber-400 outline-none transition-colors">
+      </div>
+      <!-- Punto d'inserimento: per i Ricambi tecnici il campo "Punto utilizzo standard" viene
+           spostato qui (via JS) e mostrato come "Descrizione", a piena larghezza come il codice. -->
+      <div id="product-punto-standard-top-slot"></div>
+      <div id="product-linea-macchina-wrap" class="hidden grid grid-cols-2 gap-3">
+        <div id="product-linea-col">
+          <label class="block text-xs font-display font-semibold uppercase tracking-wide text-graphite-400 mb-1.5">Linea</label>
+          <button type="button" id="product-linea-btn" class="w-full flex items-center justify-between rounded-lg bg-graphite-800 border border-graphite-700 px-3.5 py-2.5 text-sm text-left hover:border-amber-400 transition-colors min-h-[44px]">
+            <span id="product-linea-value" class="text-graphite-400">Seleziona…</span>
+            <i data-lucide="chevrons-up-down" class="w-4 h-4 text-graphite-400 shrink-0" stroke-width="2"></i>
+          </button>
+          <input type="hidden" id="product-linea">
+        </div>
+        <div>
+          <label class="block text-xs font-display font-semibold uppercase tracking-wide text-graphite-400 mb-1.5">Macchina</label>
+          <button type="button" id="product-macchina-btn" class="w-full flex items-center justify-between rounded-lg bg-graphite-800 border border-graphite-700 px-3.5 py-2.5 text-sm text-left hover:border-amber-400 transition-colors min-h-[44px]">
+            <span id="product-macchina-value" class="text-graphite-400">Seleziona…</span>
+            <i data-lucide="chevrons-up-down" class="w-4 h-4 text-graphite-400 shrink-0" stroke-width="2"></i>
+          </button>
+          <input type="hidden" id="product-macchina">
+        </div>
+      </div>
+
+      <!-- Torre del macchinario (solo Ricambi tecnici, se la macchina scelta ha torri con un nome, es. Bordatura / Inferiore):
+           nel Prelievo si vedono solo le teste di questa torre -->
+      <div id="product-torre-wrap" class="hidden">
+        <label class="block text-xs font-display font-semibold uppercase tracking-wide text-graphite-400 mb-1.5">Torre <span class="normal-case font-normal text-graphite-500">(facoltativa)</span></label>
+        <button type="button" id="product-torre-btn" class="w-full flex items-center justify-between gap-2 rounded-lg bg-graphite-800 border border-graphite-700 px-3.5 py-2.5 text-sm text-left hover:border-amber-400 transition-colors min-h-[44px]">
+          <span id="product-torre-value" class="truncate text-graphite-400">Nessuna: tutte le torri</span>
+          <i data-lucide="chevrons-up-down" class="w-4 h-4 text-graphite-400 shrink-0" stroke-width="2"></i>
+        </button>
+        <input type="hidden" id="product-torre">
+        <p class="ui-note text-graphite-500 mt-1">Nel Prelievo di questo ricambio si sceglie la testa solo tra quelle della torre.</p>
+        <!-- Solo se la torre ha teste doppie: dove va montato questo ricambio, così non si dichiara a ogni prelievo -->
+        <div id="product-posizione-wrap" class="hidden mt-3">
+          <label class="block text-xs font-display font-semibold uppercase tracking-wide text-graphite-400 mb-1.5">Posizione <span class="normal-case font-normal text-graphite-500">(facoltativa)</span></label>
+          <button type="button" id="product-posizione-btn" class="w-full flex items-center justify-between gap-2 rounded-lg bg-graphite-800 border border-graphite-700 px-3.5 py-2.5 text-sm text-left hover:border-amber-400 transition-colors min-h-[44px]">
+            <span id="product-posizione-value" class="truncate text-graphite-400">Nessuna: si sceglie a ogni prelievo</span>
+            <i data-lucide="chevrons-up-down" class="w-4 h-4 text-graphite-400 shrink-0" stroke-width="2"></i>
+          </button>
+          <input type="hidden" id="product-posizione">
+        </div>
+      </div>
+
+      <!-- Manuale ricambi della macchina selezionata: solo per la categoria "Ricambi tecnici",
+           e solo se la macchina scelta ha un manuale PDF caricato (vedi Impostazioni → Gestione macchine) -->
+      <button type="button" id="product-open-manual-btn" class="hidden w-full flex items-center justify-between gap-2 rounded-lg border border-amber-500/30 bg-amber-400/10 hover:bg-amber-400/15 px-3.5 py-2.5 text-sm font-display font-semibold uppercase tracking-wide text-amber-300 transition-colors min-h-[44px]">
+        <span class="flex items-center gap-2 truncate">
+          <i data-lucide="book-open" class="w-4 h-4 shrink-0"></i>
+          <span class="truncate">Apri manuale ricambi e cerca il codice</span>
+        </span>
+        <i data-lucide="chevron-right" class="w-4 h-4 shrink-0"></i>
+      </button>
+      <div id="product-locazione-row" class="grid grid-cols-1 gap-3">
+        <div id="product-punto-standard-wrap">
+          <label id="product-punto-standard-label" class="block text-xs font-display font-semibold uppercase tracking-wide text-graphite-400 mb-1.5">Punto utilizzo standard</label>
+          <input id="product-punto-standard" type="text" placeholder="es. Linea 2" class="w-full rounded-lg bg-graphite-800 border border-graphite-700 px-3.5 py-2.5 text-sm focus:border-amber-400 outline-none transition-colors">
+        </div>
+      </div>
+
+      <!-- Scaffali: lo stesso articolo può stare su più scaffali, ciascuno con la sua quantità -->
+      <div id="product-shelves-section">
+        <div class="flex items-end justify-between gap-2 mb-1.5">
+          <label class="block text-xs font-display font-semibold uppercase tracking-wide text-graphite-400">Scaffali e quantità</label>
+          <span id="product-shelves-total" class="ui-note text-graphite-500 whitespace-nowrap"></span>
+        </div>
+        <div id="product-shelves-rows" class="space-y-2"></div>
+        <button type="button" id="product-shelf-add-btn" class="mt-2 w-full flex items-center justify-center gap-2 rounded-lg border border-dashed border-graphite-600 hover:border-amber-400 px-3.5 py-2.5 text-sm font-display font-semibold uppercase tracking-wide text-graphite-300 hover:text-amber-400 transition-colors min-h-[44px]">
+          <i data-lucide="plus" class="w-4 h-4" stroke-width="2.2"></i>
+          Aggiungi scaffale
+        </button>
+      </div>
+      <div>
+        <label class="block text-xs font-display font-semibold uppercase tracking-wide text-graphite-400 mb-1.5">Scorta minima</label>
+        <input id="product-scorta-minima" type="number" min="0" step="1" value="0" class="w-full rounded-lg bg-graphite-800 border border-graphite-700 px-3.5 py-2.5 font-mono text-sm focus:border-amber-400 outline-none transition-colors">
+        <p class="ui-note text-graphite-500 mt-1">Vale sul totale di tutti gli scaffali dell'articolo.</p>
+      </div>
+      <div>
+        <label class="block text-xs font-display font-semibold uppercase tracking-wide text-graphite-400 mb-1.5">Codici a barre</label>
+        <div class="flex gap-2">
+          <input id="product-codice-barre" type="text" placeholder="Scansiona o genera" class="flex-1 rounded-lg bg-graphite-800 border border-graphite-700 px-3.5 py-2.5 font-mono text-sm focus:border-amber-400 outline-none transition-colors">
+          <button id="product-scan-barcode-btn" type="button" aria-label="Scansiona codice a barre" title="Scansiona (cuscinetti)" class="camera-only shrink-0 w-11 rounded-lg bg-graphite-800 border border-graphite-700 hover:border-amber-400 text-graphite-300 hover:text-amber-400 flex items-center justify-center transition-colors min-h-[44px]">
+            <i data-lucide="scan-barcode" class="w-5 h-5" stroke-width="1.6"></i>
+          </button>
+          <button id="product-generate-barcode-btn" type="button" aria-label="Genera codice a barre" title="Genera codice casuale a 10 cifre (cinghie e ricambi tecnici)" class="hidden shrink-0 w-11 rounded-lg bg-graphite-800 border border-graphite-700 hover:border-amber-400 text-graphite-300 hover:text-amber-400 flex items-center justify-center transition-colors min-h-[44px]">
+            <i data-lucide="plus" class="w-5 h-5" stroke-width="1.8"></i>
+          </button>
+        </div>
+        <input id="product-barcode-produttore" type="text" maxlength="80" autocomplete="off" placeholder="Produttore di questo codice (facoltativo)" class="mt-2 w-full rounded-lg bg-graphite-800 border border-graphite-700 px-3.5 py-2.5 text-sm focus:border-amber-400 outline-none transition-colors min-h-[44px]">
+        <p class="ui-note text-graphite-500 mt-1">Cuscinetti: scansiona il codice già stampato sulla confezione. Cinghie e Ricambi tecnici: generane uno con l'apposito pulsante — resta fisso per l'articolo. Il primo è il codice principale (quello delle etichette).</p>
+        <div id="product-barcodes-extra-rows" class="space-y-2 mt-2.5"></div>
+        <button type="button" id="product-barcode-add-btn" class="mt-2 w-full flex items-center justify-center gap-2 rounded-lg border border-dashed border-graphite-600 hover:border-amber-400 px-3.5 py-2.5 text-sm font-display font-semibold uppercase tracking-wide text-graphite-300 hover:text-amber-400 transition-colors min-h-[44px]">
+          <i data-lucide="plus" class="w-4 h-4" stroke-width="2.2"></i>
+          Aggiungi codice a barre
+        </button>
+      </div>
+
+      <div id="product-barcode-scanner-wrap" class="hidden">
+        <div id="product-barcode-scanner-reader" class="w-full relative"></div>
+        <div class="flex items-center justify-center gap-4 mt-1">
+          <button id="product-scan-switch-btn" type="button" class="hidden inline-flex items-center gap-1.5 text-xs text-graphite-500 hover:text-amber-300 py-1.5 transition-colors min-h-[44px]">
+            <i data-lucide="switch-camera" class="w-3.5 h-3.5" stroke-width="2"></i>
+            Cambia fotocamera
+          </button>
+          <button id="product-scan-torch-btn" type="button" aria-label="Torcia" class="hidden inline-flex items-center gap-1.5 text-xs text-graphite-500 hover:text-amber-300 py-1.5 transition-colors min-h-[44px]">
+            <i data-lucide="flashlight" class="w-3.5 h-3.5" stroke-width="2"></i>
+            Torcia
+          </button>
+        </div>
+        <button id="product-scan-barcode-stop" type="button" class="w-full mt-2 text-xs text-graphite-500 hover:text-graphite-300 py-1.5 transition-colors min-h-[44px]">Annulla scansione</button>
+      </div>
+
+      <div id="product-barcode-preview-wrap" class="hidden bg-white rounded-lg p-3 flex justify-center">
+        <svg id="product-barcode-svg"></svg>
+      </div>
+
+      <div class="flex gap-2">
+        <button id="product-print-label-btn" type="button" aria-label="Stampa etichetta PDF" title="Stampa etichetta PDF" class="shrink-0 w-11 h-11 rounded-lg bg-graphite-800 border border-graphite-700 hover:border-amber-400 text-graphite-300 hover:text-amber-400 flex items-center justify-center transition-colors">
+          <i data-lucide="printer" class="w-5 h-5" stroke-width="1.6"></i>
+        </button>
+        <button id="product-delete-btn" type="button" class="hidden flex-1 rounded-lg border border-rose-500/40 text-rose-700 hover:bg-rose-50 px-4 py-2.5 text-sm font-display font-semibold uppercase tracking-wide transition-colors min-h-[44px]">
+          Elimina
+        </button>
+      </div>
+
+      <button type="submit" class="press-spring w-full rounded-lg bg-amber-400 hover:bg-amber-300 text-white font-display font-bold uppercase tracking-wide py-3 shadow-edge">
+        Salva articolo
+      </button>
+    </form>
+    </div>
+  </div>
+</div>
+
+<!-- Pulsante "+" del Magazzino (nuovo articolo, solo Admin): stesso pulsante tondo degli interventi,
+     fuori dalla vista per lo stesso motivo; compare solo nella sezione Magazzino. -->
+<button type="button" id="product-new-btn" data-admin-only aria-label="Nuovo articolo" title="Nuovo articolo" class="hidden int-fab fab-round press-spring w-14 h-14 rounded-full bg-amber-400 text-white flex items-center justify-center">
+  <i data-lucide="plus" class="w-7 h-7" stroke-width="2.6"></i>
+</button>
+
+<!-- Pulsante "+" degli interventi: fuori dalla vista, perché le animazioni di cambio sezione
+     (transform) spostano i figli "fixed" e lo farebbero comparire in alto prima di scendere. -->
+<button type="button" id="int-fab" aria-label="Nuovo intervento" class="int-fab fab-round press-spring w-14 h-14 rounded-full bg-amber-400 text-white flex items-center justify-center">
+        <i data-lucide="plus" class="w-7 h-7" stroke-width="2.6"></i>
+      </button>
+
+<!-- =================== MODALE NUOVO INTERVENTO =================== -->
+<div id="int-new-modal" class="modal-overlay hidden fixed inset-0 z-[91] flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-sm px-0 sm:px-4">
+  <div class="modal-panel w-full sm:max-w-md bg-graphite-900 border border-graphite-700 rounded-t-2xl sm:rounded-2xl max-h-[92vh] flex flex-col">
+    <div data-sheet-drag class="sheet-grabber sm:hidden"><span class="sheet-grabber-pill"></span></div>
+    <div data-sheet-drag class="flex items-center justify-between gap-2 px-5 pb-3 pt-1 sm:pt-3 border-b border-graphite-800 shrink-0">
+      <h3 id="int-new-title" class="font-display font-bold text-lg uppercase tracking-wide">Nuovo intervento</h3>
+      <div class="flex items-center gap-1">
+        <button id="int-new-reset" type="button" class="hidden text-xs font-display font-semibold uppercase tracking-wide text-graphite-500 hover:text-rose-700 px-2 min-h-[44px]">Azzera</button>
+        <button id="int-new-close" type="button" aria-label="Chiudi" class="modal-close modal-close--on-light"><i data-lucide="x" class="w-6 h-6" stroke-width="2.5"></i></button>
+      </div>
+    </div>
+    <div class="flex-1 overflow-y-auto px-5 py-4 space-y-4">
+      <div class="int-col space-y-4">
+      <!-- Tipo: da fare (promemoria) oppure già effettuato (inserimento rapido, non preventivato) -->
+      <div id="int-step-mode">
+        <div id="int-new-mode-seg" class="seg flex w-full rounded-lg border border-graphite-700 bg-graphite-800 p-0.5" role="group" aria-label="Tipo di intervento">
+          <span class="seg-indicator" aria-hidden="true"></span>
+          <button type="button" data-fatto="0" class="category-tab flex-1 min-w-0 rounded-md min-h-[44px] px-1.5 py-1.5 flex items-center justify-center text-center leading-tight text-xs font-display font-semibold uppercase tracking-wide">Da effettuare</button>
+          <button type="button" data-fatto="1" class="category-tab flex-1 min-w-0 rounded-md min-h-[44px] px-1.5 py-1.5 flex items-center justify-center text-center leading-tight text-xs font-display font-semibold uppercase tracking-wide">Già effettuato</button>
+        </div>
+      </div>
+      <div class="int-step" id="int-step-linea">
+        <label class="block text-xs font-display font-semibold uppercase tracking-wide text-graphite-400 mb-1.5">1 · Linea</label>
+        <div id="int-new-linea-seg" class="seg flex w-full rounded-lg border border-graphite-700 bg-graphite-800 p-0.5" role="group" aria-label="Linea">
+          <span class="seg-indicator" aria-hidden="true"></span>
+          <button type="button" data-linea="L1" class="category-tab flex-1 min-w-0 rounded-md min-h-[44px] px-1.5 py-1.5 flex items-center justify-center text-center leading-tight text-xs font-display font-semibold uppercase tracking-wide">Linea 1</button>
+          <button type="button" data-linea="L2" class="category-tab flex-1 min-w-0 rounded-md min-h-[44px] px-1.5 py-1.5 flex items-center justify-center text-center leading-tight text-xs font-display font-semibold uppercase tracking-wide">Linea 2</button>
+          <button type="button" data-linea="REP" class="category-tab flex-1 min-w-0 rounded-md min-h-[44px] px-1.5 py-1.5 flex items-center justify-center text-center leading-tight text-xs font-display font-semibold uppercase tracking-wide">Reparto</button>
+        </div>
+      </div>
+      <div class="int-step" id="int-step-macchina" data-locked="true">
+        <label class="block text-xs font-display font-semibold uppercase tracking-wide text-graphite-400 mb-1.5">2 · Macchina</label>
+        <button type="button" id="int-new-macchina-btn" class="w-full flex items-center justify-between rounded-lg bg-graphite-800 border border-graphite-700 px-3.5 py-2.5 text-sm text-left hover:border-amber-400 transition-colors min-h-[44px]">
+          <span id="int-new-macchina-value" class="text-graphite-400 truncate">Seleziona…</span>
+          <i data-lucide="chevron-down" class="w-4 h-4 text-graphite-500 shrink-0"></i>
+        </button>
+      </div>
+      <!-- Interventi rapidi della macchina scelta: tendina a scorrimento, prima del punto 3 (compare solo se la macchina ne ha) -->
+      <div id="int-new-rapidi" class="int-step hidden">
+        <button type="button" id="int-new-rapidi-btn" aria-expanded="false" class="press-spring w-full flex items-center justify-between gap-2 rounded-lg bg-graphite-800 border border-graphite-700 px-3.5 py-2.5 text-sm text-left hover:border-amber-400 transition-colors min-h-[44px]">
+          <span class="flex items-center gap-2 min-w-0 text-amber-400 font-display font-semibold uppercase tracking-wide text-xs"><i data-lucide="zap" class="w-4 h-4 shrink-0" stroke-width="2.2"></i><span id="int-new-rapidi-label" class="truncate">Interventi rapidi</span></span>
+          <i data-lucide="chevron-down" id="int-new-rapidi-chev" class="w-4 h-4 text-graphite-500 shrink-0 transition-transform" stroke-width="2.2"></i>
+        </button>
+        <div id="int-new-rapidi-wrap" class="punti-expand" aria-hidden="true">
+          <div class="punti-expand-inner">
+            <div id="int-new-rapidi-list" role="listbox" aria-label="Interventi rapidi" class="mt-1.5 rounded-lg border border-graphite-700 bg-white overflow-y-auto overscroll-contain max-h-56"></div>
+          </div>
+        </div>
+      </div>
+      <div class="int-step" id="int-step-desc" data-locked="true">
+        <label class="block text-xs font-display font-semibold uppercase tracking-wide text-graphite-400 mb-1.5" for="int-new-desc" id="int-new-desc-label">3 · Intervento</label>
+        <textarea id="int-new-desc" rows="2" maxlength="300" placeholder="Cosa va fatto?" class="w-full rounded-lg bg-graphite-800 border border-graphite-700 px-3.5 py-2.5 text-sm focus:border-amber-400 outline-none transition-colors resize-none"></textarea>
+      </div>
+      </div>
+      <div class="int-col space-y-4">
+      <!-- Dettagli: informazioni in più per chi farà il lavoro (solo per gli interventi da effettuare; non compaiono nel rapporto degli effettuati) -->
+      <div class="int-step" id="int-step-dettagli" data-locked="true">
+        <label class="block text-xs font-display font-semibold uppercase tracking-wide text-graphite-400 mb-1.5" for="int-new-dettagli">Dettagli <span class="normal-case tracking-normal text-graphite-500 font-sans font-normal">(facoltativi)</span></label>
+        <textarea id="int-new-dettagli" rows="3" maxlength="1000" placeholder="Altre indicazioni utili per fare il lavoro…" class="w-full rounded-lg bg-graphite-800 border border-graphite-700 px-3.5 py-2.5 text-sm focus:border-amber-400 outline-none transition-colors resize-none"></textarea>
+      </div>
+      <!-- Ricambio necessario (facoltativo, solo per gli interventi da effettuare): con la giacenza in tempo reale -->
+      <div class="int-step" id="int-step-ricambi" data-locked="true">
+        <label class="block text-xs font-display font-semibold uppercase tracking-wide text-graphite-400 mb-1.5">Ricambio necessario <span class="normal-case tracking-normal text-graphite-500 font-sans font-normal">(facoltativo)</span></label>
+        <div id="int-new-ricambi-list" class="space-y-2"></div>
+        <button type="button" id="int-new-ricambi-add" class="press-spring w-full mt-2 flex items-center justify-center gap-2 rounded-lg border border-dashed border-graphite-600 text-graphite-300 hover:bg-graphite-800 px-3 min-h-[44px] text-xs font-display font-semibold uppercase tracking-wide"><i data-lucide="plus" class="w-4 h-4"></i><span id="int-new-ricambi-add-label">Aggiungi ricambio</span></button>
+      </div>
+      <!-- Operatori: chi effettua il lavoro, scelto già qui (elenco o nome scritto a mano, non salvato in elenco) -->
+      <div class="int-step" id="int-step-operatori" data-locked="true">
+        <label id="int-new-operatore-label" class="block text-xs font-display font-semibold uppercase tracking-wide text-graphite-400 mb-1.5">Operatori assegnati <span class="normal-case tracking-normal text-graphite-500 font-sans font-normal">(facoltativo, puoi sceglierne più di uno)</span></label>
+        <button type="button" id="int-new-operatore-btn" aria-expanded="false" class="w-full flex items-center justify-between rounded-lg bg-graphite-800 border border-graphite-700 px-3.5 py-2.5 text-sm text-left hover:border-amber-400 transition-colors min-h-[44px]">
+          <span id="int-new-operatore-value" class="truncate text-graphite-400">Seleziona operatori…</span>
+          <i data-lucide="chevron-down" id="int-new-operatore-chevron" class="w-4 h-4 text-graphite-500 shrink-0 transition-transform"></i>
+        </button>
+        <div id="int-new-operatore-list" class="hidden mt-1.5 rounded-lg border border-graphite-700 bg-graphite-900 overflow-hidden max-h-60 overflow-y-auto"></div>
+        <p id="int-new-operatore-empty" class="hidden text-xs text-graphite-500 mt-1.5">Nessun operatore in elenco: l'amministratore li aggiunge da Impostazioni → Operatori. Puoi scrivere un nome qui sotto.</p>
+      </div>
+      <div class="int-step" id="int-step-photo" data-locked="true">
+        <div>
+          <label class="block text-xs font-display font-semibold uppercase tracking-wide text-graphite-400 mb-1.5"><span id="int-new-photo-label">Foto promemoria</span> <span class="normal-case tracking-normal text-graphite-500 font-sans font-normal">(facoltativa)</span></label>
+          <div id="int-new-photo-actions" class="grid grid-cols-2 gap-2">
+            <button type="button" id="int-new-photo-shoot" class="press-spring flex items-center justify-center gap-2 rounded-lg border border-graphite-700 hover:bg-graphite-800 px-3 text-xs font-display font-semibold uppercase tracking-wide transition-colors min-h-[44px]"><i data-lucide="camera" class="w-4 h-4"></i>Scatta</button>
+            <button type="button" id="int-new-photo-pick" class="press-spring flex items-center justify-center gap-2 rounded-lg border border-graphite-700 hover:bg-graphite-800 px-3 text-xs font-display font-semibold uppercase tracking-wide transition-colors min-h-[44px]"><i data-lucide="image" class="w-4 h-4"></i>Galleria</button>
+          </div>
+          <div id="int-new-photo-preview" class="hidden relative rounded-lg overflow-hidden border border-graphite-700 bg-graphite-800">
+            <img id="int-new-photo-img" alt="Anteprima foto" class="w-full max-h-48 object-cover">
+            <button type="button" id="int-new-photo-remove" aria-label="Rimuovi la foto" class="absolute top-2 right-2 w-9 h-9 rounded-full bg-black/60 text-white flex items-center justify-center"><i data-lucide="x" class="w-5 h-5" stroke-width="2.5"></i></button>
+          </div>
+          <input id="int-new-photo-input-cam" type="file" accept="image/*" capture="environment" class="hidden">
+          <input id="int-new-photo-input-gal" type="file" accept="image/*" class="hidden">
+        </div>
+      </div>
+      </div>
+    </div>
+    <div class="shrink-0 px-5 py-3 border-t border-graphite-800">
+      <button id="int-new-save" type="button" disabled class="press-spring w-full rounded-lg bg-amber-400 hover:bg-amber-300 text-white font-display font-semibold uppercase tracking-wide text-sm min-h-[48px] flex items-center justify-center gap-2">
+        <i data-lucide="check" class="w-5 h-5" stroke-width="2.5"></i><span id="int-new-save-label">Salva intervento</span>
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- =================== MODALE RICAMBI UTILIZZATI (intervento già effettuato) =================== -->
+<div id="int-parts-modal" class="modal-overlay hidden fixed inset-0 z-[93] flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-sm px-0 sm:px-4">
+  <div class="modal-panel w-full sm:max-w-md bg-graphite-900 border border-graphite-700 rounded-t-2xl sm:rounded-2xl max-h-[92vh] flex flex-col">
+    <div data-sheet-drag class="sheet-grabber sm:hidden"><span class="sheet-grabber-pill"></span></div>
+    <div data-sheet-drag class="flex items-center justify-between gap-2 px-5 pb-3 pt-1 sm:pt-3 border-b border-graphite-800 shrink-0">
+      <div class="min-w-0">
+        <h3 class="font-display font-bold text-lg uppercase tracking-wide">Ricambi utilizzati</h3>
+        <p id="int-parts-context" class="ui-note text-graphite-500 truncate"></p>
+      </div>
+      <button id="int-parts-close" type="button" aria-label="Chiudi" class="modal-close modal-close--on-light shrink-0"><i data-lucide="x" class="w-6 h-6" stroke-width="2.5"></i></button>
+    </div>
+    <div class="flex-1 overflow-y-auto px-5 py-4 space-y-4">
+      <div>
+        <label class="block text-xs font-display font-semibold uppercase tracking-wide text-graphite-400 mb-1.5" for="int-parts-search">Cerca nel magazzino <span class="normal-case tracking-normal text-graphite-500 font-sans font-normal">(cuscinetti, cinghie e ricambi tecnici)</span></label>
+        <div class="relative">
+          <i data-lucide="search" class="w-4 h-4 text-graphite-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" stroke-width="1.8"></i>
+          <input id="int-parts-search" type="text" autocomplete="off" enterkeyhint="done" placeholder="Codice, descrizione, scaffale, macchina…" class="w-full rounded-lg bg-graphite-800 border border-graphite-700 pl-9 pr-3.5 py-2.5 text-sm focus:border-amber-400 outline-none transition-colors">
+        </div>
+        <div id="int-parts-results" class="hidden mt-2 card-plate rounded-lg border border-graphite-700 max-h-72 overflow-y-auto"></div>
+      </div>
+      <div>
+        <p class="text-xs font-display font-semibold uppercase tracking-wide text-graphite-400 mb-1.5">Ricambi selezionati <span id="int-parts-count" class="font-mono"></span></p>
+        <div id="int-parts-selected" class="space-y-2.5"></div>
+        <p id="int-parts-empty" class="text-xs text-graphite-500">Cerca un ricambio e toccalo per aggiungerlo.</p>
+      </div>
+    </div>
+    <div id="int-parts-footer" class="shrink-0 px-5 py-3 border-t border-graphite-800 space-y-2">
+      <p id="int-parts-note" class="hidden text-xs leading-snug rounded-lg px-3 py-2 bg-orange-100 text-orange-800"></p>
+      <button id="int-parts-save" type="button" class="press-spring w-full rounded-lg bg-amber-400 hover:bg-amber-300 text-white font-display font-semibold uppercase tracking-wide text-sm min-h-[48px] flex items-center justify-center gap-2">
+        <i data-lucide="check" class="w-5 h-5" stroke-width="2.5"></i><span data-label>Continua senza ricambi</span>
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- =================== MODALE DETTAGLIO / ESITO INTERVENTO =================== -->
+<div id="int-detail-modal" class="modal-overlay hidden fixed inset-0 z-[91] flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-sm px-0 sm:px-4">
+  <div class="modal-panel w-full sm:max-w-md bg-graphite-900 border border-graphite-700 rounded-t-2xl sm:rounded-2xl max-h-[92vh] flex flex-col">
+    <div data-sheet-drag class="sheet-grabber sm:hidden"><span class="sheet-grabber-pill"></span></div>
+    <div data-sheet-drag class="flex items-center justify-between gap-2 px-5 pb-3 pt-1 sm:pt-3 border-b border-graphite-800 shrink-0">
+      <h3 id="int-detail-title" class="min-w-0 truncate font-display font-bold text-lg uppercase tracking-wide">Intervento</h3>
+      <button id="int-detail-close" type="button" aria-label="Chiudi" class="modal-close modal-close--on-light shrink-0"><i data-lucide="x" class="w-6 h-6" stroke-width="2.5"></i></button>
+    </div>
+    <div class="flex-1 overflow-y-auto px-5 py-4 space-y-4">
+      <div class="card-plate rounded-xl p-3.5">
+        <div class="flex items-center gap-2 mb-2">
+          <span id="int-detail-linea" class="ui-label font-display font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-amber-400 text-white"></span>
+          <span id="int-detail-stato" class="ui-label font-display font-bold uppercase tracking-wider px-2 py-0.5 rounded-full"></span>
+          <button type="button" id="int-detail-desc-edit" aria-label="Modifica il titolo dell'intervento" title="Modifica il titolo" class="press-spring ml-auto -my-1 -mr-1.5 w-10 h-10 rounded-lg text-graphite-300 hover:text-amber-400 flex items-center justify-center transition-colors">
+            <i data-lucide="pencil" class="w-5 h-5" stroke-width="2"></i>
+          </button>
+        </div>
+        <p id="int-detail-desc" class="text-sm text-graphite-100 leading-relaxed whitespace-pre-wrap"></p>
+        <textarea id="int-detail-desc-input" rows="3" maxlength="300" aria-label="Titolo dell'intervento" placeholder="Cosa va fatto?" class="hidden w-full rounded-lg bg-graphite-800 border border-graphite-700 px-3.5 py-2.5 text-sm focus:border-amber-400 outline-none transition-colors resize-none"></textarea>
+        <p id="int-detail-meta" class="ui-note text-graphite-500 mt-2"></p>
+        <button type="button" id="int-detail-photo" class="hidden mt-3 block w-full rounded-lg overflow-hidden border border-graphite-700" aria-label="Ingrandisci la foto promemoria">
+          <img id="int-detail-photo-img" alt="Foto promemoria" class="w-full max-h-48 object-cover">
+        </button>
+      </div>
+      <!-- Ricambi prelevati dal magazzino (interventi effettuati) -->
+      <div id="int-detail-previsti" class="hidden card-plate rounded-xl p-3.5">
+        <p class="text-xs font-display font-semibold uppercase tracking-wide text-graphite-400 mb-2">Ricambi previsti</p>
+        <ul id="int-detail-previsti-list" class="space-y-2"></ul>
+      </div>
+      <div id="int-detail-ricambi" class="hidden card-plate rounded-xl p-3.5">
+        <p class="text-xs font-display font-semibold uppercase tracking-wide text-graphite-400 mb-2">Ricambi dal magazzino</p>
+        <ul id="int-detail-ricambi-list" class="space-y-2"></ul>
+        <p id="int-detail-ricambi-warn" class="hidden text-xs leading-snug rounded-lg px-3 py-2 bg-orange-100 text-orange-800">Non è stato indicato quali ricambi sono stati usati.</p>
+        <button type="button" id="int-detail-ricambi-btn" class="hidden press-spring mt-2.5 w-full flex items-center justify-center gap-2 rounded-lg border border-amber-400 text-amber-400 hover:bg-graphite-800 px-3 text-xs font-display font-semibold uppercase tracking-wide transition-colors min-h-[44px]"><i data-lucide="package" class="w-4 h-4"></i>Indica ricambi</button>
+      </div>
+      <div>
+        <label class="block text-xs font-display font-semibold uppercase tracking-wide text-graphite-400 mb-1.5">Stato</label>
+        <div id="int-esito-seg" class="seg flex w-full rounded-lg border border-graphite-700 bg-graphite-800 p-0.5" role="group" aria-label="Stato">
+          <span class="seg-indicator" aria-hidden="true"></span>
+          <button type="button" data-stato="da_effettuare" class="category-tab flex-1 min-w-0 rounded-md min-h-[44px] px-1.5 py-1.5 flex items-center justify-center text-center leading-tight text-xs font-display font-semibold uppercase tracking-wide">Da effettuare</button>
+          <button type="button" data-stato="sospeso" class="category-tab flex-1 min-w-0 rounded-md min-h-[44px] px-1.5 py-1.5 flex items-center justify-center text-center leading-tight text-xs font-display font-semibold uppercase tracking-wide">Da completare</button>
+          <button type="button" data-stato="effettuato" class="category-tab flex-1 min-w-0 rounded-md min-h-[44px] px-1.5 py-1.5 flex items-center justify-center text-center leading-tight text-xs font-display font-semibold uppercase tracking-wide">Effettuato</button>
+        </div>
+      </div>
+      <!-- Giorno e ora di esecuzione: compaiono solo con esito "Effettuato" (predefinito: adesso) -->
+      <div id="int-quando-step" class="hidden">
+        <label class="block text-xs font-display font-semibold uppercase tracking-wide text-graphite-400 mb-1.5">Quando è stato effettuato</label>
+        <div class="grid grid-cols-[1fr_auto] gap-2">
+          <button type="button" id="int-quando-day" class="flex items-center justify-between gap-2 rounded-lg bg-graphite-800 border border-graphite-700 px-3.5 py-2.5 text-sm text-left hover:border-amber-400 transition-colors min-h-[44px]">
+            <span id="int-quando-day-value" class="truncate text-graphite-100"></span>
+            <i data-lucide="calendar-days" class="w-4 h-4 text-amber-400 shrink-0"></i>
+          </button>
+          <button type="button" id="int-quando-time" class="flex items-center justify-between gap-2 rounded-lg bg-graphite-800 border border-graphite-700 px-3.5 py-2.5 text-sm text-left hover:border-amber-400 transition-colors min-h-[44px] min-w-[7.5rem]">
+            <span id="int-quando-time-value" class="font-mono text-graphite-100"></span>
+            <i data-lucide="clock" class="w-4 h-4 text-amber-400 shrink-0"></i>
+          </button>
+        </div>
+      </div>
+      <!-- Operatori (da elenco o scritti a mano): con "Effettuato" sono chi ha eseguito il lavoro; con "Da effettuare"/"Da completare" sono gli assegnati -->
+      <div id="int-operatore-step" class="hidden">
+        <label id="int-operatore-label" class="block text-xs font-display font-semibold uppercase tracking-wide text-graphite-400 mb-1.5">Operatori che hanno effettuato il lavoro <span class="normal-case tracking-normal text-graphite-500 font-sans font-normal">(puoi sceglierne più di uno)</span></label>
+        <button type="button" id="int-operatore-btn" aria-expanded="false" class="w-full flex items-center justify-between rounded-lg bg-graphite-800 border border-graphite-700 px-3.5 py-2.5 text-sm text-left hover:border-amber-400 transition-colors min-h-[44px]">
+          <span id="int-operatore-value" class="truncate text-graphite-400">Seleziona operatori…</span>
+          <i data-lucide="chevron-down" id="int-operatore-chevron" class="w-4 h-4 text-graphite-500 shrink-0 transition-transform"></i>
+        </button>
+        <div id="int-operatore-list" class="hidden mt-1.5 rounded-lg border border-graphite-700 bg-graphite-900 overflow-hidden max-h-60 overflow-y-auto"></div>
+        <p id="int-operatore-empty" class="hidden text-xs text-graphite-500 mt-1.5">Nessun operatore in elenco: l'amministratore li aggiunge da Impostazioni → Operatori. Puoi scrivere un nome qui sotto.</p>
+      </div>
+      <div>
+        <label class="block text-xs font-display font-semibold uppercase tracking-wide text-graphite-400 mb-1.5" for="int-detail-dettagli">Dettagli <span class="normal-case tracking-normal text-graphite-500 font-sans font-normal">(facoltativi · nel PDF solo se li scegli)</span></label>
+        <textarea id="int-detail-dettagli" rows="3" maxlength="1000" placeholder="Altre indicazioni utili per fare il lavoro…" class="w-full rounded-lg bg-graphite-800 border border-graphite-700 px-3.5 py-2.5 text-sm focus:border-amber-400 outline-none transition-colors resize-none"></textarea>
+      </div>
+      <div id="int-esito-note-step" class="hidden">
+        <label id="int-esito-note-label" class="block text-xs font-display font-semibold uppercase tracking-wide text-graphite-400 mb-1.5" for="int-esito-note">Dettagli post intervento <span class="normal-case tracking-normal text-graphite-500 font-sans font-normal">(facoltativi)</span></label>
+        <textarea id="int-esito-note" rows="3" maxlength="500" placeholder="Cosa è stato fatto, cosa è stato trovato…" class="w-full rounded-lg bg-graphite-800 border border-graphite-700 px-3.5 py-2.5 text-sm focus:border-amber-400 outline-none transition-colors resize-none"></textarea>
+      </div>
+      <div>
+          <label class="block text-xs font-display font-semibold uppercase tracking-wide text-graphite-400 mb-1.5">Foto del lavoro svolto <span class="normal-case tracking-normal text-graphite-500 font-sans font-normal">(facoltativa)</span></label>
+          <div id="int-esito-photo-actions" class="grid grid-cols-2 gap-2">
+            <button type="button" id="int-esito-photo-shoot" class="press-spring flex items-center justify-center gap-2 rounded-lg border border-graphite-700 hover:bg-graphite-800 px-3 text-xs font-display font-semibold uppercase tracking-wide transition-colors min-h-[44px]"><i data-lucide="camera" class="w-4 h-4"></i>Scatta</button>
+            <button type="button" id="int-esito-photo-pick" class="press-spring flex items-center justify-center gap-2 rounded-lg border border-graphite-700 hover:bg-graphite-800 px-3 text-xs font-display font-semibold uppercase tracking-wide transition-colors min-h-[44px]"><i data-lucide="image" class="w-4 h-4"></i>Galleria</button>
+          </div>
+          <div id="int-esito-photo-preview" class="hidden relative rounded-lg overflow-hidden border border-graphite-700 bg-graphite-800">
+            <img id="int-esito-photo-img" alt="Anteprima foto" class="w-full max-h-48 object-cover">
+            <button type="button" id="int-esito-photo-remove" aria-label="Rimuovi la foto" class="absolute top-2 right-2 w-9 h-9 rounded-full bg-black/60 text-white flex items-center justify-center"><i data-lucide="x" class="w-5 h-5" stroke-width="2.5"></i></button>
+          </div>
+          <input id="int-esito-photo-input-cam" type="file" accept="image/*" capture="environment" class="hidden">
+          <input id="int-esito-photo-input-gal" type="file" accept="image/*" class="hidden">
+        </div>
+    </div>
+    <div class="shrink-0 px-5 py-3 border-t border-graphite-800 flex gap-2">
+      <button id="int-detail-delete" type="button" aria-label="Elimina intervento" class="shrink-0 w-12 min-h-[48px] rounded-lg border border-rose-500/40 text-rose-700 hover:bg-rose-50 flex items-center justify-center transition-colors"><i data-lucide="trash-2" class="w-5 h-5" stroke-width="2"></i></button>
+      <button id="int-detail-save" type="button" class="press-spring flex-1 rounded-lg bg-amber-400 hover:bg-amber-300 text-white font-display font-semibold uppercase tracking-wide text-sm min-h-[48px] flex items-center justify-center gap-2">
+        <i data-lucide="check" class="w-5 h-5" stroke-width="2.5"></i>Salva esito
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- =================== MODALE ESPORTA PDF (scelta degli interventi) =================== -->
+<div id="int-pdf-modal" class="modal-overlay hidden fixed inset-0 z-[91] flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-sm px-0 sm:px-4">
+  <div class="modal-panel w-full sm:max-w-md bg-graphite-900 border border-graphite-700 rounded-t-2xl sm:rounded-2xl max-h-[92vh] flex flex-col">
+    <div data-sheet-drag class="sheet-grabber sm:hidden"><span class="sheet-grabber-pill"></span></div>
+    <div data-sheet-drag class="flex items-center justify-between gap-2 px-5 pb-3 pt-1 sm:pt-3 border-b border-graphite-800 shrink-0">
+      <h3 class="font-display font-bold text-lg uppercase tracking-wide">Esporta PDF</h3>
+      <button id="int-pdf-close" type="button" aria-label="Chiudi" class="modal-close modal-close--on-light"><i data-lucide="x" class="w-6 h-6" stroke-width="2.5"></i></button>
+    </div>
+    <div class="shrink-0 px-5 pt-3 pb-2 flex items-center justify-between gap-2">
+      <p class="text-sm text-graphite-300">Interventi effettuati: <span id="int-pdf-period" class="font-semibold text-graphite-100"></span></p>
+      <button id="int-pdf-change" type="button" class="shrink-0 text-xs font-display font-semibold uppercase tracking-wide text-amber-400 hover:text-amber-300 px-2 min-h-[40px]">Cambia giorno</button>
+    </div>
+    <div class="shrink-0 px-5 pb-2 flex items-center justify-between gap-2">
+      <p id="int-pdf-count" class="ui-note text-graphite-500"></p>
+      <button id="int-pdf-all" type="button" class="text-xs font-display font-semibold uppercase tracking-wide text-graphite-300 hover:text-graphite-100 px-2 min-h-[40px]">Deseleziona tutti</button>
+    </div>
+    <div id="int-pdf-list" class="flex-1 overflow-y-auto px-5 pb-3 space-y-2"></div>
+    <div class="shrink-0 px-5 py-3 border-t border-graphite-800">
+      <button id="int-pdf-go" type="button" class="press-spring w-full rounded-lg bg-amber-400 hover:bg-amber-300 text-white font-display font-semibold uppercase tracking-wide text-sm min-h-[48px] flex items-center justify-center gap-2">
+        <i data-lucide="file-down" class="w-5 h-5" stroke-width="2.2"></i><span id="int-pdf-go-label">Genera PDF</span>
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- =================== MODALE PDF DA EFFETTUARE (scelta degli interventi) =================== -->
+<div id="int-pdf-todo-modal" class="modal-overlay hidden fixed inset-0 z-[91] flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-sm px-0 sm:px-4">
+  <div class="modal-panel w-full sm:max-w-md bg-graphite-900 border border-graphite-700 rounded-t-2xl sm:rounded-2xl max-h-[92vh] flex flex-col">
+    <div data-sheet-drag class="sheet-grabber sm:hidden"><span class="sheet-grabber-pill"></span></div>
+    <div data-sheet-drag class="flex items-center justify-between gap-2 px-5 pb-3 pt-1 sm:pt-3 border-b border-graphite-800 shrink-0">
+      <h3 class="font-display font-bold text-lg uppercase tracking-wide">PDF da effettuare</h3>
+      <button id="int-pdf-todo-close" type="button" aria-label="Chiudi" class="modal-close modal-close--on-light"><i data-lucide="x" class="w-6 h-6" stroke-width="2.5"></i></button>
+    </div>
+    <div class="shrink-0 px-5 pt-3 pb-2 flex items-center justify-between gap-2">
+      <p id="int-pdf-todo-count" class="ui-note text-graphite-500"></p>
+      <button id="int-pdf-todo-all" type="button" class="text-xs font-display font-semibold uppercase tracking-wide text-graphite-300 hover:text-graphite-100 px-2 min-h-[40px]">Deseleziona tutti</button>
+    </div>
+    <div id="int-pdf-todo-list" class="flex-1 overflow-y-auto px-5 pb-3 space-y-2"></div>
+    <div class="shrink-0 px-5 py-3 border-t border-graphite-800">
+      <button id="int-pdf-todo-go" type="button" class="press-spring w-full rounded-lg bg-amber-400 hover:bg-amber-300 text-white font-display font-semibold uppercase tracking-wide text-sm min-h-[48px] flex items-center justify-center gap-2">
+        <i data-lucide="file-down" class="w-5 h-5" stroke-width="2.2"></i><span id="int-pdf-todo-go-label">Genera PDF</span>
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- =================== MODALE OPERATORI INTERVENTI (Admin) =================== -->
+<div id="operatori-modal" class="modal-overlay hidden fixed inset-0 z-[92] flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-sm px-0 sm:px-4">
+  <div class="modal-panel w-full sm:max-w-md bg-graphite-900 border border-graphite-700 rounded-t-2xl sm:rounded-2xl max-h-[88vh] flex flex-col">
+    <div data-sheet-drag class="sheet-grabber sm:hidden"><span class="sheet-grabber-pill"></span></div>
+    <div data-sheet-drag class="flex items-center justify-between px-5 pb-3 pt-1 sm:pt-3 border-b border-graphite-800 shrink-0">
+      <h3 class="font-display font-bold text-lg uppercase tracking-wide">Operatori</h3>
+      <button id="operatori-modal-close" type="button" aria-label="Chiudi" class="modal-close modal-close--on-light"><i data-lucide="x" class="w-6 h-6" stroke-width="2.5"></i></button>
+    </div>
+    <div class="flex-1 overflow-y-auto px-5 py-4">
+      <p class="text-xs text-graphite-500 mb-3">Scrivi nome e cognome (es. Nicola Vorraro): nell'elenco compare come N. VORRARO, in ordine alfabetico per cognome. Sono le persone che eseguono gli interventi: quando un intervento diventa "Effettuato" si sceglie da questo elenco chi ha fatto il lavoro. Il nome non compare nel PDF.</p>
+      <p id="operatori-notice" class="hidden text-xs rounded-lg px-3 py-2 mb-3 bg-rose-500/10 text-rose-700">La tabella degli operatori non è ancora stata creata sul database.</p>
+      <form id="operatori-form" class="flex gap-2 mb-4">
+        <input id="operatori-nome" type="text" maxlength="60" autocomplete="off" placeholder="Nome e cognome" class="flex-1 min-w-0 w-full rounded-lg bg-graphite-800 border border-graphite-700 px-3.5 py-2.5 text-sm focus:border-amber-400 outline-none transition-colors">
+        <button id="operatori-add-btn" type="submit" class="press-spring shrink-0 rounded-lg bg-amber-400 hover:bg-amber-300 text-white font-display font-semibold uppercase tracking-wide text-xs px-4 min-h-[44px]">Aggiungi</button>
+      </form>
+      <div id="operatori-skeleton" class="space-y-2"><div class="skeleton h-12 w-full"></div><div class="skeleton h-12 w-full"></div></div>
+      <div id="operatori-list" class="hidden space-y-2"></div>
+    </div>
+  </div>
+</div>
+
+<!-- =================== VISUALIZZATORE FOTO INTERVENTO =================== -->
+<div id="int-photo-modal" class="modal-overlay hidden fixed inset-0 z-[96] bg-black/95">
+  <div id="int-photo-stage" class="int-zoom-stage absolute inset-0 flex items-center justify-center overflow-hidden">
+    <img id="int-photo-full" alt="Foto" draggable="false" class="max-w-full max-h-full object-contain select-none">
+  </div>
+  <button id="int-photo-close" type="button" aria-label="Chiudi" class="absolute top-3 right-3 w-11 h-11 rounded-full bg-white/15 text-white flex items-center justify-center" style="margin-top: env(safe-area-inset-top, 0px)"><i data-lucide="x" class="w-6 h-6" stroke-width="2.5"></i></button>
+  <p class="absolute inset-x-0 bottom-4 text-center text-xs text-white/60 pointer-events-none" style="padding-bottom: env(safe-area-inset-bottom, 0px)">Pizzica o tocca due volte per ingrandire</p>
+</div>
+
+<!-- =================== MODALE INTERVENTI RAPIDI (Admin) =================== -->
+<div id="rapidi-modal" class="modal-overlay hidden fixed inset-0 z-[92] flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-sm px-0 sm:px-4">
+  <div class="modal-panel w-full sm:max-w-md bg-graphite-900 border border-graphite-700 rounded-t-2xl sm:rounded-2xl max-h-[88vh] flex flex-col">
+    <div data-sheet-drag class="sheet-grabber sm:hidden"><span class="sheet-grabber-pill"></span></div>
+    <div data-sheet-drag class="flex items-center justify-between px-5 pb-3 pt-1 sm:pt-3 border-b border-graphite-800 shrink-0">
+      <h3 class="font-display font-bold text-lg uppercase tracking-wide">Interventi rapidi</h3>
+      <button id="rapidi-modal-close" type="button" aria-label="Chiudi" class="modal-close modal-close--on-light"><i data-lucide="x" class="w-6 h-6" stroke-width="2.5"></i></button>
+    </div>
+    <div class="flex-1 overflow-y-auto px-5 py-4">
+      <p class="text-xs text-graphite-500 mb-3">Lavori ricorrenti di una macchina: con una ripetizione, tornano da soli tra i "Da effettuare".</p>
+      <p id="rapidi-notice" class="hidden text-xs rounded-lg px-3 py-2 mb-3 bg-rose-500/10 text-rose-700">Le tabelle degli interventi non sono ancora state create sul database.</p>
+      <form id="rapidi-form" class="card-plate rounded-xl p-3.5 space-y-3.5 mb-5" novalidate>
+        <div id="rapidi-edit-banner" class="hidden rounded-lg bg-amber-400/15 px-3 py-2.5">
+          <div class="flex items-center justify-between gap-2">
+            <p class="text-xs font-display font-bold uppercase tracking-wide text-graphite-100">Modifica intervento rapido</p>
+            <button id="rapidi-edit-cancel" type="button" class="press-spring shrink-0 min-h-[36px] px-2 text-xs font-display font-semibold uppercase tracking-wide text-graphite-400">Annulla</button>
+          </div>
+          <p class="text-xs text-graphite-500 mt-1">Le modifiche valgono dal prossimo inserimento: gli interventi già in elenco, da effettuare o effettuati, non cambiano.</p>
+        </div>
+        <div class="int-step">
+          <p class="block text-xs font-display font-semibold uppercase tracking-wide text-graphite-400 mb-1.5">1 · Linea</p>
+          <div id="rapidi-linea-seg" class="seg flex w-full rounded-lg border border-graphite-700 bg-graphite-800 p-0.5" role="group" aria-label="Linea">
+            <span class="seg-indicator" aria-hidden="true"></span>
+            <button type="button" data-linea="L1" class="category-tab flex-1 min-w-0 rounded-md min-h-[44px] px-1.5 py-1.5 flex items-center justify-center text-center leading-tight text-xs font-display font-semibold uppercase tracking-wide">Linea 1</button>
+            <button type="button" data-linea="L2" class="category-tab flex-1 min-w-0 rounded-md min-h-[44px] px-1.5 py-1.5 flex items-center justify-center text-center leading-tight text-xs font-display font-semibold uppercase tracking-wide">Linea 2</button>
+            <button type="button" data-linea="REP" class="category-tab flex-1 min-w-0 rounded-md min-h-[44px] px-1.5 py-1.5 flex items-center justify-center text-center leading-tight text-xs font-display font-semibold uppercase tracking-wide">Reparto</button>
+          </div>
+        </div>
+        <div class="int-step" id="rapidi-step-macchina" data-locked="true">
+          <p class="block text-xs font-display font-semibold uppercase tracking-wide text-graphite-400 mb-1.5">2 · Macchina</p>
+          <div id="rapidi-macchine" class="flex flex-wrap gap-2" role="group" aria-label="Macchina"></div>
+        </div>
+        <div class="int-step" id="rapidi-step-titolo" data-locked="true">
+          <label for="rapidi-titolo" class="block text-xs font-display font-semibold uppercase tracking-wide text-graphite-400 mb-1.5">3 · Intervento</label>
+          <input id="rapidi-titolo" type="text" maxlength="120" autocomplete="off" placeholder="es. Sostituzione cinghia" class="w-full rounded-lg bg-graphite-800 border border-graphite-700 px-3.5 py-2.5 text-sm focus:border-amber-400 outline-none transition-colors min-h-[44px]">
+        </div>
+        <div class="int-step" id="rapidi-step-cadenza" data-locked="true">
+          <p class="block text-xs font-display font-semibold uppercase tracking-wide text-graphite-400 mb-1.5">Ripetizione <span class="normal-case tracking-normal text-graphite-500 font-sans font-normal">(facoltativa)</span></p>
+          <div id="rapidi-cadenza-chips" class="flex flex-wrap gap-2" role="group" aria-label="Ripetizione"></div>
+          <div id="rapidi-cadenza-altro" class="punti-expand" aria-hidden="true">
+            <div class="punti-expand-inner">
+              <div class="flex items-center gap-2 pt-2.5">
+                <input id="rapidi-cadenza" type="number" inputmode="numeric" min="1" max="365" step="1" placeholder="–" data-no-clear aria-label="Ripeti ogni quanti giorni"
+                  class="w-20 rounded-lg bg-graphite-800 border border-graphite-700 px-3 py-2.5 text-sm text-center focus:border-amber-400 outline-none transition-colors min-h-[44px] [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none">
+                <span class="text-xs text-graphite-500">giorni (da 1 a 365)</span>
+              </div>
+            </div>
+          </div>
+          <p class="text-xs text-graphite-500 mt-2">Con una ripetizione il lavoro compare da solo tra i "Da effettuare" alle 00:00 del giorno di scadenza.</p>
+        </div>
+        <button id="rapidi-add-btn" type="submit" disabled class="press-spring w-full rounded-lg bg-amber-400 hover:bg-amber-300 text-white font-display font-semibold uppercase tracking-wide text-sm min-h-[48px] flex items-center justify-center gap-2">
+          <i data-lucide="plus" class="w-5 h-5" stroke-width="2.5"></i><span>Aggiungi</span>
+        </button>
+      </form>
+      <div id="rapidi-skeleton" class="space-y-2"><div class="skeleton h-12 w-full"></div><div class="skeleton h-12 w-full"></div></div>
+      <div id="rapidi-list" class="hidden space-y-2"></div>
+    </div>
+  </div>
+</div>
+
+<!-- =================== MODALE PICKER (Linea/Macchina) =================== -->
+<div id="field-picker-modal" class="modal-overlay hidden fixed inset-0 z-[95] flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-sm px-0 sm:px-4">
+  <div class="modal-panel w-full sm:max-w-sm bg-graphite-900 border border-graphite-700 rounded-t-2xl sm:rounded-2xl max-h-[80vh] flex flex-col">
+    <div data-sheet-drag class="sheet-grabber sm:hidden"><span class="sheet-grabber-pill"></span></div>
+    <div data-sheet-drag class="flex items-center justify-between px-5 pb-3 pt-1 sm:pt-3 border-b border-graphite-800 shrink-0">
+      <h3 id="field-picker-title" class="font-display font-bold text-lg uppercase tracking-wide">Seleziona</h3>
+      <button id="field-picker-close" aria-label="Chiudi" class="modal-close modal-close--on-light">
+        <i data-lucide="x" class="w-6 h-6" stroke-width="2.5"></i>
+      </button>
+    </div>
+    <div id="field-picker-search-wrap" class="px-4 pt-3 shrink-0">
+      <input id="field-picker-search" type="text" class="w-full rounded-lg bg-graphite-800 border border-graphite-700 px-3.5 py-2.5 text-sm focus:border-amber-400 outline-none transition-colors">
+    </div>
+    <div id="field-picker-list" class="flex-1 overflow-y-auto px-2 py-2"></div>
+    <button id="field-picker-clear" type="button" class="shrink-0 text-xs text-graphite-500 hover:text-rose-700 py-3 border-t border-graphite-800 transition-colors min-h-[44px]">
+      Svuota selezione
+    </button>
+  </div>
+</div>
+
+<!-- =================== MODALE TESTA (stella di trasporto con le teste, piattelle) =================== -->
+<div id="testa-picker-modal" class="modal-overlay hidden fixed inset-0 z-[96] flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-sm px-0 sm:px-4">
+  <div class="modal-panel w-full sm:max-w-sm bg-graphite-900 border border-graphite-700 rounded-t-2xl sm:rounded-2xl flex flex-col max-h-[94vh] overflow-y-auto" style="padding-bottom: max(0.75rem, env(safe-area-inset-bottom, 0px))">
+    <div data-sheet-drag class="sheet-grabber sm:hidden"><span class="sheet-grabber-pill"></span></div>
+    <div data-sheet-drag class="flex items-center justify-between px-5 pb-3 pt-1 sm:pt-3 border-b border-graphite-800 shrink-0">
+      <div class="min-w-0">
+        <h3 id="testa-picker-title" class="font-display font-bold text-lg uppercase tracking-wide">Testa montata</h3>
+        <p id="testa-picker-sub" class="text-xs text-graphite-500 truncate"></p>
+      </div>
+      <button id="testa-picker-close" aria-label="Chiudi" class="modal-close modal-close--on-light">
+        <i data-lucide="x" class="w-6 h-6" stroke-width="2.5"></i>
+      </button>
+    </div>
+    <!-- Torri del macchinario (solo se sono più d'una) e posizione superiore/inferiore (solo per le torri con teste doppie) -->
+    <div id="testa-picker-torri" class="hidden flex gap-2 overflow-x-auto px-4 pt-3 shrink-0"></div>
+    <div id="testa-picker-pos" class="hidden flex gap-2 px-4 pt-3 shrink-0" role="group" aria-label="Posizione della testa">
+      <button type="button" data-pos="S" aria-pressed="true">Superiore</button>
+      <button type="button" data-pos="I" aria-pressed="false">Inferiore</button>
+    </div>
+    <div class="px-3 pt-2 shrink-0">
+      <svg id="testa-picker-svg" viewBox="0 0 380 282" class="w-full block" tabindex="0" role="slider" aria-label="Testa montata"
+        style="touch-action:none;user-select:none;-webkit-user-select:none;outline:none">
+        <defs>
+          <!-- Acciaio: sfumatura chiara in alto, più scura ai bordi (centro e raggio li imposta testa-picker.js) -->
+          <radialGradient id="testa-picker-grad" gradientUnits="userSpaceOnUse" cx="190" cy="233" r="175">
+            <stop offset="0" stop-color="#f6f8fb"/><stop offset="0.62" stop-color="#e1e5eb"/><stop offset="1" stop-color="#c4cad4"/>
+          </radialGradient>
+          <linearGradient id="testa-picker-rim" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#cdd3dc"/>
+          </linearGradient>
+        </defs>
+        <!-- Ombra della stella: due anelli sfumati fermi (niente filtri SVG, che a ogni fotogramma rallenterebbero la rotazione) -->
+        <circle id="testa-picker-shadow1" cx="190" cy="233" r="178" fill="none" stroke="#0d1117" stroke-opacity="0.07" stroke-width="10"/>
+        <circle id="testa-picker-shadow2" cx="190" cy="233" r="177" fill="none" stroke="#0d1117" stroke-opacity="0.09" stroke-width="5"/>
+        <!-- Stella di trasporto vista dall'alto: tutto disegnato da testa-picker.js, il corpo ruota con il dito -->
+        <g id="testa-picker-wheel">
+          <path id="testa-picker-star" fill="url(#testa-picker-grad)" stroke="#7b8494" stroke-width="2" stroke-linejoin="round"/>
+          <circle id="testa-picker-ring" cx="190" cy="233" r="80" fill="none" stroke="#aab2be" stroke-width="1.4" opacity="0.8"/>
+          <circle id="testa-picker-hub" cx="190" cy="233" r="58" fill="#d3d8e0" stroke="#9aa3b0" stroke-width="1.4"/>
+        </g>
+        <!-- Teste: fuori dal gruppo che ruota, così i numeri restano dritti senza contro-rotazioni (le posiziona testa-picker.js) -->
+        <g id="testa-picker-heads"></g>
+        <!-- Mozzo fisso con la testa puntata -->
+        <circle cx="190" cy="233" r="40" fill="#ffffff" stroke="#9aa3b0" stroke-width="2"/>
+        <text x="190" y="218" text-anchor="middle" font-size="10" fill="#6b7280">Testa</text>
+        <text id="testa-picker-num" x="190" y="247" text-anchor="middle" font-size="32" font-weight="600" fill="var(--ink, #0d1117)">1</text>
+        <text id="testa-picker-of" x="190" y="262" text-anchor="middle" font-size="10" fill="#6b7280"></text>
+        <polygon points="180,16 200,16 190,34" fill="var(--accent)"/>
+      </svg>
+    </div>
+    <p id="testa-picker-chosen" class="hidden text-sm text-graphite-300 text-center px-4 -mt-1 shrink-0"></p>
+    <div id="testa-picker-note" class="hidden mx-4 mt-2 rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-2.5 text-sm text-rose-700 shrink-0" role="alert">
+      <p id="testa-picker-note-text"></p>
+      <div id="testa-picker-note-actions" class="flex gap-2 mt-2"></div>
+    </div>
+    <div class="flex items-center gap-2 px-4 pt-2 shrink-0">
+      <button id="testa-picker-prev" type="button" aria-label="Testa precedente (tieni premuto per girare)" title="Tieni premuto per far girare la stella" class="press-spring w-12 min-h-[44px] rounded-lg border border-graphite-700 bg-graphite-900 text-graphite-200 flex items-center justify-center shrink-0">
+        <i data-lucide="chevron-left" class="w-5 h-5" stroke-width="2.5"></i>
+      </button>
+      <button id="testa-picker-add" type="button" class="press-spring flex-1 min-h-[44px] rounded-lg border border-amber-400 bg-graphite-900 text-amber-400 font-display font-semibold uppercase tracking-wide text-sm">Aggiungi testa 1</button>
+      <button id="testa-picker-next" type="button" aria-label="Testa successiva (tieni premuto per girare)" title="Tieni premuto per far girare la stella" class="press-spring w-12 min-h-[44px] rounded-lg border border-graphite-700 bg-graphite-900 text-graphite-200 flex items-center justify-center shrink-0">
+        <i data-lucide="chevron-right" class="w-5 h-5" stroke-width="2.5"></i>
+      </button>
+    </div>
+    <div class="px-4 pt-2 shrink-0">
+      <button id="testa-picker-ok" type="button" class="press-spring w-full min-h-[48px] rounded-lg font-display font-semibold uppercase tracking-wide bg-amber-400 text-white shadow-edge">Conferma testa 1</button>
+    </div>
+    <p class="text-xs text-graphite-500 text-center mt-2 px-4 shrink-0"><span class="tp-hint-touch">Trascina la stella per ruotarla, tocca una testa per portarla in alto</span><span class="tp-hint-desk">Tieni premuti ◀ ▶ per far girare la stella, oppure clicca una testa per portarla in alto</span></p>
+  </div>
+</div>
+
+<!-- =================== MODALE VISUALIZZATORE MANUALE PDF =================== -->
+<div id="manual-viewer-modal" class="modal-overlay hidden fixed inset-0 z-[97] flex flex-col bg-graphite-900">
+  <div data-sheet-drag class="flex items-center justify-between px-4 py-3 border-b border-graphite-800 shrink-0 bg-graphite-900">
+    <h3 id="manual-viewer-title" class="min-w-0 truncate font-display font-bold text-sm sm:text-base uppercase tracking-wide">Manuale</h3>
+    <button id="manual-viewer-close" aria-label="Chiudi" class="modal-close modal-close--on-light shrink-0">
+      <i data-lucide="x" class="w-6 h-6" stroke-width="2.5"></i>
+    </button>
+  </div>
+
+  <!-- Barra risultati ricerca codice: visibile solo quando c'è un termine cercato -->
+  <div id="manual-viewer-results-bar" class="hidden flex items-center justify-between gap-2 px-4 py-2 bg-amber-400/10 border-b border-amber-500/20 shrink-0">
+    <span id="manual-viewer-results-label" class="min-w-0 truncate text-xs font-medium text-amber-300">—</span>
+    <div class="shrink-0 flex items-center gap-1">
+      <button id="manual-viewer-prev-result" type="button" aria-label="Occorrenza precedente" class="w-9 h-9 rounded-lg flex items-center justify-center text-amber-300 hover:bg-amber-400/15 transition-colors">
+        <i data-lucide="chevron-up" class="w-4 h-4" stroke-width="2.4"></i>
+      </button>
+      <button id="manual-viewer-next-result" type="button" aria-label="Occorrenza successiva" class="w-9 h-9 rounded-lg flex items-center justify-center text-amber-300 hover:bg-amber-400/15 transition-colors">
+        <i data-lucide="chevron-down" class="w-4 h-4" stroke-width="2.4"></i>
+      </button>
+    </div>
+  </div>
+
+  <!-- Ricerca manuale di un altro codice all'interno dello stesso PDF -->
+  <form id="manual-viewer-search-form" class="flex gap-2 px-4 py-2 border-b border-graphite-800 shrink-0">
+    <input id="manual-viewer-search-input" type="text" placeholder="Inserisci parola chiave…" autocomplete="off"
+      class="flex-1 min-w-0 rounded-lg bg-graphite-800 border border-graphite-700 px-3.5 py-2 text-sm focus:border-amber-400 outline-none transition-colors">
+    <button type="submit" aria-label="Cerca" class="shrink-0 w-10 rounded-lg bg-graphite-800 border border-graphite-700 hover:border-amber-400 text-graphite-300 hover:text-amber-400 flex items-center justify-center transition-colors">
+      <i data-lucide="search" class="w-4 h-4" stroke-width="2"></i>
+    </button>
+  </form>
+
+  <!-- Area di lettura: pagine incolonnate in scroll continuo. touch-action: pan-x pan-y
+       lascia il pan nativo con un dito in ENTRAMBE le direzioni ma disattiva il pinch-zoom
+       nativo del browser qui dentro: il pinch a due dita è gestito da manuals.js e scala
+       SOLO il PDF, mai il resto dell'interfaccia. La scrollbar nativa resta nascosta
+       (./style.css) a favore di quella personalizzata qui sotto, sempre visibile e
+       trascinabile anche col dito. -->
+  <div class="relative flex-1 overflow-hidden">
+    <div id="manual-viewer-canvas-wrap" class="absolute inset-0 overflow-auto bg-graphite-950 px-2 py-3" style="touch-action: pan-x pan-y;">
+      <div id="manual-viewer-pages" class="mx-auto flex flex-col items-center gap-3" style="width: max-content; transform-origin: top center;"></div>
+      <div id="manual-viewer-loading" class="hidden absolute inset-0 flex flex-col items-center justify-center gap-2 bg-graphite-950">
+        <i data-lucide="loader-circle" class="w-7 h-7 text-amber-400 animate-spin" stroke-width="2"></i>
+        <p id="manual-viewer-loading-text" class="text-xs text-graphite-500">Apertura manuale…</p>
+      </div>
+      <div id="manual-viewer-error" class="hidden absolute inset-0 flex flex-col items-center justify-center gap-2 px-6 text-center bg-graphite-950">
+        <i data-lucide="file-warning" class="w-7 h-7 text-rose-600" stroke-width="1.8"></i>
+        <p id="manual-viewer-error-text" class="text-sm text-graphite-300">—</p>
+      </div>
+    </div>
+    <!-- Non è figlia dell'area che scorre: resta ferma sul bordo destro invece di scorrere via col PDF. -->
+    <div id="manual-viewer-scrollbar" class="hidden">
+      <div id="manual-viewer-scrollbar-thumb"></div>
+    </div>
+  </div>
+
+  <!-- Zoom (utile su desktop/mouse; su touch si usa il pinch) + pagina corrente, digitabile per saltarci direttamente -->
+  <div class="flex items-center justify-between gap-2 px-3 py-2.5 border-t border-graphite-800 shrink-0 bg-graphite-900">
+    <div class="flex items-center gap-1">
+      <button id="manual-viewer-zoom-out" type="button" aria-label="Riduci zoom" class="w-10 h-10 rounded-lg flex items-center justify-center text-graphite-400 hover:text-amber-300 hover:bg-graphite-800 transition-colors">
+        <i data-lucide="zoom-out" class="w-4 h-4" stroke-width="2"></i>
+      </button>
+      <button id="manual-viewer-zoom-in" type="button" aria-label="Aumenta zoom" class="w-10 h-10 rounded-lg flex items-center justify-center text-graphite-400 hover:text-amber-300 hover:bg-graphite-800 transition-colors">
+        <i data-lucide="zoom-in" class="w-4 h-4" stroke-width="2"></i>
+      </button>
+    </div>
+    <form id="manual-viewer-page-form" class="flex items-center gap-1.5">
+      <span class="ui-note text-graphite-400">Pagina</span>
+      <input id="manual-viewer-page-input" type="number" min="1" inputmode="numeric"
+        class="w-14 text-center rounded-md bg-graphite-800 border border-graphite-700 px-1 py-1 text-sm focus:border-amber-400 outline-none transition-colors">
+      <span id="manual-viewer-page-total" class="ui-note whitespace-nowrap text-graphite-400">di —</span>
+    </form>
+  </div>
+</div>
+
+<!-- =================== MODALE MOVIMENTI (Tutti i depositi/prelievi, sola lettura, Admin e Operatore) =================== -->
+<div id="movements-modal" class="modal-overlay hidden fixed inset-0 z-[92] flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-sm px-0 sm:px-4">
+  <div class="modal-panel w-full sm:max-w-md bg-graphite-900 border border-graphite-700 rounded-t-2xl sm:rounded-2xl max-h-[85vh] flex flex-col">
+    <div data-sheet-drag class="sheet-grabber sm:hidden"><span class="sheet-grabber-pill"></span></div>
+    <div data-sheet-drag class="flex items-center justify-between px-5 pb-3 pt-1 sm:pt-3 border-b border-graphite-800 shrink-0">
+      <h3 class="font-display font-bold text-lg uppercase tracking-wide">Movimenti</h3>
+      <button id="movements-modal-close" aria-label="Chiudi" class="modal-close modal-close--on-light">
+        <i data-lucide="x" class="w-6 h-6" stroke-width="2.5"></i>
+      </button>
+    </div>
+    <div class="px-5 pt-3 pb-1 shrink-0">
+      <!-- Stesso controllo segmentato di Cuscinetti/Cinghie/Ricambi: il rettangolo blu scorre tra i tre pulsanti -->
+      <div id="movements-seg" class="seg flex w-full rounded-lg border border-graphite-700 bg-graphite-800 p-0.5" role="tablist">
+        <span class="seg-indicator" aria-hidden="true"></span>
+        <button type="button" data-movements-tab="tutti" class="category-tab category-tab-active flex-1 min-w-0 rounded-md min-h-[44px] px-1.5 py-1.5 flex items-center justify-center text-center leading-tight text-xs font-display font-semibold uppercase tracking-wide">Tutti</button>
+        <button type="button" data-movements-tab="deposito" class="category-tab flex-1 min-w-0 rounded-md min-h-[44px] px-1.5 py-1.5 flex items-center justify-center text-center leading-tight text-xs font-display font-semibold uppercase tracking-wide">Depositi</button>
+        <button type="button" data-movements-tab="prelievo" class="category-tab flex-1 min-w-0 rounded-md min-h-[44px] px-1.5 py-1.5 flex items-center justify-center text-center leading-tight text-xs font-display font-semibold uppercase tracking-wide">Prelievi</button>
+      </div>
+    </div>
+    <div class="flex-1 overflow-y-auto px-5 py-3">
+      <div id="movements-list-skeleton" class="space-y-2">
+        <div class="skeleton h-12 w-full"></div>
+        <div class="skeleton h-12 w-full"></div>
+        <div class="skeleton h-12 w-full"></div>
+      </div>
+      <div id="movements-list" class="hidden"></div>
+    </div>
+  </div>
+</div>
+
+<!-- Prestiti: in sospeso e reintegrati -->
+<div id="prestiti-modal" class="modal-overlay hidden fixed inset-0 z-[92] flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-sm px-0 sm:px-4">
+  <div class="modal-panel w-full sm:max-w-md bg-graphite-900 border border-graphite-700 rounded-t-2xl sm:rounded-2xl max-h-[85vh] flex flex-col">
+    <div data-sheet-drag class="sheet-grabber sm:hidden"><span class="sheet-grabber-pill"></span></div>
+    <div data-sheet-drag class="flex items-center justify-between px-5 pb-3 pt-1 sm:pt-3 border-b border-graphite-800 shrink-0">
+      <h3 class="font-display font-bold text-lg uppercase tracking-wide">Prestiti</h3>
+      <button id="prestiti-modal-close" type="button" aria-label="Chiudi" class="modal-close modal-close--on-light">
+        <i data-lucide="x" class="w-6 h-6" stroke-width="2.5"></i>
+      </button>
+    </div>
+    <div class="px-5 pt-3 pb-1 shrink-0">
+      <div id="prestiti-seg" class="seg flex w-full rounded-lg border border-graphite-700 bg-graphite-800 p-0.5" role="tablist">
+        <span class="seg-indicator" aria-hidden="true"></span>
+        <button type="button" data-prestiti-tab="aperti" class="category-tab category-tab-active flex-1 min-w-0 rounded-md min-h-[44px] px-1.5 py-1.5 flex items-center justify-center text-center leading-tight text-xs font-display font-semibold uppercase tracking-wide">In sospeso</button>
+        <button type="button" data-prestiti-tab="reintegrati" class="category-tab flex-1 min-w-0 rounded-md min-h-[44px] px-1.5 py-1.5 flex items-center justify-center text-center leading-tight text-xs font-display font-semibold uppercase tracking-wide">Reintegrati</button>
+      </div>
+    </div>
+    <div class="flex-1 overflow-y-auto px-5 py-3">
+      <div id="prestiti-skeleton" class="space-y-2">
+        <div class="skeleton h-20 w-full"></div>
+        <div class="skeleton h-20 w-full"></div>
+      </div>
+      <div id="prestiti-list" class="hidden"></div>
+    </div>
+  </div>
+</div>
+
+<script type="module" src="./login-video.js"></script>
+<script type="module" src="./login-mascotte.js"></script>
+<script type="module" src="./desktop.js"></script>
+<script type="module" src="./app.js"></script>
+</body>
+</html>

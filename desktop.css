@@ -1,0 +1,540 @@
+/* =============================================================
+   desktop.css — Layer desktop (≥1024px). Caricato solo su schermi larghi (media nel <link>).
+   Non tocca la logica: riorganizza la shell (sidebar, testata, contenuto) e porta le modali
+   da cassetto a finestre centrali. Tutte le funzioni e animazioni dell'app restano quelle mobile.
+   ============================================================= */
+@media (min-width: 1024px) {
+  :root { --side-w: 232px; }
+
+  /* ---------- Shell: navigazione a barra laterale ---------- */
+  body { padding-left: var(--side-w); }
+  .nav-glass {
+    top: 0 !important; bottom: 0 !important; left: 0 !important; right: auto !important;
+    width: var(--side-w); padding: 0 !important; border-top: 0 !important;
+    border-right: 1px solid var(--graphite-700, #d9dee8);
+    background: var(--graphite-900, #fff) !important;
+    transform: none !important; opacity: 1 !important; visibility: visible !important; /* anche nel dettaglio manuale */
+    display: flex; flex-direction: column;
+  }
+  /* Marchio: lo stesso logo animato della schermata di accesso, in una targa blu compatta */
+  .nav-brand { padding: 12px 12px 14px; }
+  /* Targa con carta millimetrata: M e ingranaggio in alto; il video sta dentro la targa, con angoli arrotondati
+     e uno spazio blu uguale su tutti e 4 i lati (rapporto originale 1694x720; la targa si allunga da sola) */
+  .nav-brand .mate-brand { margin: 0; padding: .3rem .75rem .75rem; border-radius: 1.1rem; }
+  .nav-brand .mate-logo-wrap { height: 6.6rem; }
+  .nav-seg-wrap { max-width: none !important; margin: 0 !important; padding: 0 12px; }
+  .nav-seg { flex-direction: column !important; border: 0 !important; background: transparent !important; padding: 0 !important; gap: 4px; }
+  .nav-seg .seg-indicator { display: none !important; }
+  .nav-item {
+    flex: none !important; flex-direction: row !important; justify-content: flex-start !important;
+    min-height: 46px !important; padding: 0 14px !important; gap: 14px !important; position: relative;
+    border-radius: 10px !important; transition: background .16s ease, color .16s ease, transform .16s ease;
+  }
+  .nav-item .ui-label { font-size: .8rem; letter-spacing: .08em; }
+  .nav-item:hover { background: rgba(31, 58, 138, .07); }
+  .nav-item:active { transform: scale(.98); }
+  .nav-item.nav-active { background: var(--accent-tint-soft, rgba(31, 58, 138, .1)); color: var(--accent, #1f3a8a) !important; }
+  .nav-item.nav-active::before { /* barretta d'accento che scorre in ingresso */
+    content: ''; position: absolute; left: -12px; top: 10px; bottom: 10px; width: 4px; border-radius: 0 4px 4px 0;
+    background: var(--accent, #1f3a8a); animation: dk-bar .22s ease-out;
+  }
+  .nav-item[data-kbd]::after {
+    content: attr(data-kbd); margin-left: auto; font: 600 .62rem/1 'JetBrains Mono', monospace; color: #667085;
+    border: 1px solid #d3d9e4; border-radius: 5px; padding: 3px 5px; opacity: 0; transition: opacity .16s ease;
+  }
+  .nav-item:hover[data-kbd]::after, .nav-item:focus-visible[data-kbd]::after { opacity: 1; }
+  @keyframes dk-bar { from { transform: scaleY(.2); opacity: 0; } to { transform: none; opacity: 1; } }
+
+  /* ---------- Testata e contenuto ---------- */
+  .app-header { left: var(--side-w) !important; }
+  .hdr-row { max-width: 1480px !important; padding-left: 28px !important; padding-right: 28px !important; }
+  /* icone della testata (chat, attività, impostazioni) allineate al bordo destro */
+  .hdr-right { margin-left: auto; gap: 12px; }
+  #hsearch { max-width: 620px; }
+  /* il padding in alto deve restare quello della testata fissa (--header-h), altrimenti il contenuto finisce sotto di essa */
+  .view-host { max-width: 1480px !important; padding: calc(var(--header-h, 56px) + 1.5rem) 28px 40px !important; }
+  .int-fab { bottom: 28px !important; right: 32px !important; }
+
+  /* ---------- Modali: finestre centrali fluttuanti ---------- */
+  .modal-overlay { align-items: center !important; padding: 24px !important; }
+  .modal-overlay .modal-panel {
+    max-width: 640px !important; width: 100%; max-height: min(88vh, 860px) !important; border-radius: 16px !important;
+    transform: translateY(14px) scale(.97); opacity: 0;
+    transition: transform .22s cubic-bezier(.2, .8, .2, 1), opacity .18s ease !important;
+    box-shadow: 0 30px 80px -20px rgba(13, 17, 23, .5), 0 0 0 1px rgba(13, 17, 23, .06) !important;
+  }
+  .modal-overlay.modal-visible .modal-panel { transform: none; opacity: 1; }
+  .modal-overlay .modal-panel { padding-bottom: 0 !important; }
+  .sheet-grabber { display: none !important; }
+  /* Visualizzatore PDF: a tutto schermo e con i contenuti a piena larghezza (senza, il centraggio delle modali li riduceva a zero e non si vedeva nulla) */
+  #manual-viewer-modal { align-items: stretch !important; padding: 0 !important; }
+  #int-detail-modal .modal-panel { max-width: 720px !important; }
+  #int-new-modal .modal-panel { max-width: 920px !important; }
+
+  /* ---------- Tastiera: focus ben visibile e suggerimenti ---------- */
+  .modal-panel :is(input, textarea, select, button, [role="checkbox"], [role="option"]):focus-visible {
+    outline: 2px solid var(--accent, #1f3a8a); outline-offset: 2px; border-radius: 8px;
+  }
+  .modal-panel [role="checkbox"]:hover, .modal-panel [role="option"]:hover { background: var(--accent-tint-soft, rgba(31, 58, 138, .08)); }
+  .dk-hint { /* riga suggerimenti in fondo alle modali */
+    display: flex; gap: 14px; justify-content: flex-end; padding: 6px 20px 10px; font-size: .68rem; color: #667085;
+  }
+  .dk-hint kbd { font: 600 .64rem 'JetBrains Mono', monospace; border: 1px solid #d3d9e4; border-bottom-width: 2px; border-radius: 5px; padding: 1px 5px; margin-right: 4px; color: #5b6579; }
+}
+@media (min-width: 1024px) and (prefers-reduced-motion: reduce) {
+  .modal-overlay .modal-panel, .nav-item, .nav-item.nav-active::before { transition-duration: 1ms !important; animation: none !important; }
+}
+
+/* =============================================================
+   Magazzino desktop: tabella articoli + pannello di dettaglio (products-table.js)
+   ============================================================= */
+@media (min-width: 1024px) {
+  #product-table-view:not(.hidden) { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 20px; align-items: start; }
+  /* overflow: clip (non hidden): ritaglia gli angoli senza creare un contenitore di scorrimento, così le intestazioni restano fisse sulla pagina */
+  .pt-card { background: #fff; border: 1px solid #dde2ec; border-radius: 14px; overflow: hidden; overflow: clip; }
+  .pt-headwrap { position: sticky; top: calc(var(--header-h, 56px) + var(--prod-bar-h, 0px)); z-index: 6; overflow: hidden; background: #f6f8fc; box-shadow: 0 1px 0 #c9d2e3; }
+  .pt-headtrack { width: max(100%, var(--pt-min, 100%)); }
+  .pt-scroll { overflow-x: auto; }
+  .pt-row { display: grid; grid-template-columns: var(--pt-c1, 170px) var(--pt-c2, 420px) var(--pt-c3, 220px) minmax(70px, 1fr); align-items: center; gap: 12px; min-height: 52px; padding: 0 18px; font-size: 14px; min-width: var(--pt-min, 100%); }
+  .pt-head { position: relative; background: #f6f8fc; min-height: 48px; font: 600 11px 'Space Grotesk', sans-serif; letter-spacing: .1em; text-transform: uppercase; color: #44506b; }
+  /* Ogni colonna è un riquadro con inizio e fine ben marcati; la maniglia sta nello spazio tra un riquadro e l'altro */
+  .pt-h { position: relative; display: flex; align-items: center; min-width: 0; height: 30px; padding: 0 10px; background: #e9eef8; border: 1px solid #c3cde0; border-radius: 7px; }
+  .pt-h.pt-num { justify-content: flex-end; }
+  .pt-ht { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pt-grip { position: absolute; top: -8px; bottom: -8px; right: -12px; width: 12px; cursor: col-resize; touch-action: none; z-index: 3; }
+  .pt-grip::after { content: ''; position: absolute; top: 50%; left: 50%; width: 4px; height: 22px; margin: -11px 0 0 -2px; border-radius: 3px; background: #8c99b3; transition: background .14s ease, width .14s ease, margin .14s ease; }
+  .pt-grip:hover::after, .pt-resizing .pt-grip:active::after { background: var(--accent, #1f3a8a); width: 6px; margin-left: -3px; }
+  .pt-resizing { user-select: none; cursor: col-resize; }
+  /* Gruppi (scaffale / macchina): testata + corpo con accordion */
+  .pt-g + .pt-g { border-top: 1px solid #dde2ec; }
+  .pt-group { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 42px; padding: 0 18px; text-align: left; background: #f0f3f9; transition: background .14s ease; position: sticky; left: 0; }
+  .pt-group:hover { background: #e7ecf6; }
+  .pt-group b { font: 700 13px 'Space Grotesk', sans-serif; letter-spacing: .06em; text-transform: uppercase; color: #1f3a8a; }
+  .pt-lv1 > .pt-group { background: #f8f9fd; padding-left: 40px; border-top: 1px solid #e3e8f2; }
+  .pt-lv1 > .pt-group:hover { background: #eef2fa; }
+  .pt-lv1 > .pt-group b { font-size: 12px; }
+  .pt-instant .pt-gtrack, .pt-instant .pt-chev { transition: none !important; }
+  .pt-panel:empty { visibility: hidden; }
+  .pt-gcount { margin-left: auto; font-size: 12px; color: #6b7488; }
+  .pt-chev { display: inline-block; font-size: 12px; color: #5b6579; transition: transform .2s ease; }
+  .pt-g.is-collapsed .pt-chev { transform: rotate(-90deg); }
+  .pt-gtrack { display: grid; grid-template-rows: 1fr; transition: grid-template-rows .24s cubic-bezier(.2, .8, .2, 1); }
+  .pt-g.is-collapsed .pt-gtrack { grid-template-rows: 0fr; }
+  .pt-gbody { overflow: hidden; min-height: 0; }
+  .pt-gbody .pt-item:first-child { border-top: 0; }
+  /* Linee guida sottili al centro dello spazio tra le colonne: si vede dove ogni colonna inizia e finisce anche nelle righe */
+  .pt-item {
+    --pt-x1: calc(18px + var(--pt-c1, 170px) + 6px); --pt-x2: calc(var(--pt-x1) + 12px + var(--pt-c2, 420px)); --pt-x3: calc(var(--pt-x2) + 12px + var(--pt-c3, 220px));
+    border-top: 1px solid #edf0f6; cursor: pointer; transition: background-color .14s ease, box-shadow .14s ease;
+    background-image: linear-gradient(#e3e8f1, #e3e8f1), linear-gradient(#e3e8f1, #e3e8f1), linear-gradient(#e3e8f1, #e3e8f1);
+    background-size: 1px 100%; background-repeat: no-repeat; background-position: var(--pt-x1) 0, var(--pt-x2) 0, var(--pt-x3) 0;
+  }
+  .pt-item:hover { background-color: #f5f7fc; }
+  .pt-item.pt-sel { background-color: #eef2fc; box-shadow: inset 3px 0 0 var(--accent, #1f3a8a); }
+  .pt-code { font: 600 13px 'JetBrains Mono', monospace; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pt-sub, .pt-shelf { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #4a5468; }
+  .pt-shelf { font: 500 13px 'JetBrains Mono', monospace; color: #5b6579; }
+  .pt-num { text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .pt-low { color: #b42318; }
+  .pt-hint { margin: 12px 2px 0; font-size: 12px; color: #6b7488; }
+  .pt-hint kbd, .pt-btn kbd, .pt-link kbd { font: 600 .64rem 'JetBrains Mono', monospace; border: 1px solid #d3d9e4; border-bottom-width: 2px; border-radius: 5px; padding: 1px 5px; margin: 0 2px; color: #5b6579; background: #fff; }
+
+  .pt-panel { position: sticky; top: calc(var(--header-h, 56px) + var(--prod-bar-h, 0px) + 16px); background: #fff; border: 1px solid #dde2ec; border-radius: 14px; padding: 22px; }
+  .pt-panel-in { animation: pt-in .22s cubic-bezier(.2, .8, .2, 1); }
+  @keyframes pt-in { from { opacity: 0; transform: translateX(10px); } to { opacity: 1; transform: none; } }
+  .pt-kicker { margin: 18px 0 6px; font: 600 11px 'Space Grotesk', sans-serif; letter-spacing: .1em; text-transform: uppercase; color: #6b7488; }
+  .pt-kicker:first-child { margin-top: 0; }
+  .pt-title { margin: 6px 0 4px; font: 700 24px 'JetBrains Mono', monospace; overflow-wrap: anywhere; }
+  .pt-desc { font-size: 14px; color: #5b6579; }
+  .pt-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 18px 0 6px; }
+  .pt-stats > div { border: 1px solid #dde2ec; border-radius: 10px; padding: 12px; }
+  .pt-stats span { display: block; font-size: 11px; color: #6b7488; }
+  .pt-stats b { font: 700 24px 'Space Grotesk', sans-serif; }
+  .pt-line { font-size: 13px; color: #4a5468; margin-top: 10px; }
+  .pt-line span { color: #6b7488; margin-right: 8px; }
+  .pt-locs { list-style: none; margin: 0; padding: 0; font-size: 14px; }
+  .pt-locs li { display: flex; justify-content: space-between; padding: 8px 0; border-top: 1px solid #edf0f6; }
+  .pt-locs li:first-child { border-top: 0; }
+  .pt-locs span { font-family: 'JetBrains Mono', monospace; font-size: 13px; }
+  .pt-actions { display: flex; gap: 8px; margin-top: 20px; }
+  .pt-btn { flex: 1; min-height: 44px; border-radius: 10px; border: 1px solid var(--accent, #1f3a8a); color: var(--accent, #1f3a8a); background: #fff; font: 600 12px 'Space Grotesk', sans-serif; letter-spacing: .06em; text-transform: uppercase; transition: transform .14s ease, background .14s ease; }
+  .pt-btn:hover { background: #eef2fc; }
+  .pt-btn:active { transform: scale(.97); }
+  .pt-btn--primary { background: var(--accent, #1f3a8a); color: #fff; }
+  .pt-btn--primary:hover { background: #2a4aa6; }
+  .pt-btn--primary kbd { background: transparent; color: #fff; border-color: rgba(255, 255, 255, .5); }
+  .pt-link { display: block; width: 100%; margin-top: 12px; min-height: 40px; font-size: 13px; color: var(--accent, #1f3a8a); font-weight: 600; text-align: center; }
+  .pt-link:hover { text-decoration: underline; }
+  .pt-panel :focus-visible, .pt-item:focus-visible { outline: 2px solid var(--accent, #1f3a8a); outline-offset: 2px; }
+}
+@media (min-width: 1024px) and (prefers-reduced-motion: reduce) { .pt-panel-in { animation: none; } .pt-item, .pt-btn { transition-duration: 1ms; } }
+
+/* =============================================================
+   Interventi desktop (interventi-desktop.js) + modulo Nuovo intervento a due colonne
+   ============================================================= */
+@media (min-width: 1024px) {
+  /* Nuovo intervento: due colonne (sinistra: tipo, linea, macchina, rapidi, intervento · destra: dettagli, operatori, foto) */
+  #int-new-modal .modal-panel > .overflow-y-auto { display: grid; grid-template-columns: 1fr 1fr; gap: 22px; align-items: start; padding: 18px 22px; }
+  #int-new-modal .int-col + .int-col { margin-top: 0 !important; }
+
+  /* Barra filtri più contenuta, il resto della larghezza serve all'elenco */
+  #int-seg { max-width: 420px; }
+  #view-interventi > .grid { max-width: 760px; }
+  #int-list { padding-bottom: 40px; }
+
+  .id-wrap { display: grid; gap: 20px; align-items: start; }
+  .id-wrap--open { grid-template-columns: minmax(0, 1fr) 380px; }
+  .id-wrap--done { grid-template-columns: 320px minmax(0, 1fr); }
+  .id-col { min-width: 0; }
+  .id-kicker { margin: 2px 0 10px; font: 600 11px 'Space Grotesk', sans-serif; letter-spacing: .1em; text-transform: uppercase; color: #6b7488; }
+  .id-col .id-kicker:not(:first-child) { margin-top: 20px; }
+  .id-stack { display: grid; gap: 10px; }
+  .id-hint { margin: 16px 2px 0; font-size: 12px; color: #6b7488; }
+  .id-hint kbd, .id-open kbd { font: 600 .64rem 'JetBrains Mono', monospace; border: 1px solid #d3d9e4; border-bottom-width: 2px; border-radius: 5px; padding: 1px 5px; margin: 0 2px; color: #5b6579; background: #fff; }
+  .id-empty { display: grid; gap: 6px; padding: 48px 12px; text-align: center; color: #6b7488; font-size: 13px; }
+  .id-empty b { font: 700 15px 'Space Grotesk', sans-serif; color: #4a5468; }
+
+  .id-card { background: #fff; border: 1px solid #dde2ec; border-radius: 12px; padding: 14px 16px; display: grid; gap: 8px; cursor: pointer; transition: border-color .14s ease, box-shadow .14s ease, transform .14s ease; }
+  .id-card:hover { border-color: #b9c4dc; }
+  .id-card:active { transform: scale(.995); }
+  .id-card.id-sel { border-color: var(--accent, #1f3a8a); box-shadow: 0 0 0 3px #e4e9f6; }
+  .id-card-top { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+  .id-card-m { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .id-card-m b { font: 700 14px 'Space Grotesk', sans-serif; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .id-card-d { margin: 0; font-size: 14px; line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .id-card-f { margin: 0; font-size: 12px; color: #6b7488; display: flex; align-items: center; gap: 6px; }
+  .id-line { font: 600 11px 'JetBrains Mono', monospace; padding: 2px 7px; border-radius: 6px; background: #eef1f7; color: #4a5468; white-space: nowrap; }
+  .id-chips { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
+  .id-tag { font: 600 10px 'Space Grotesk', sans-serif; letter-spacing: .08em; text-transform: uppercase; padding: 3px 9px; border-radius: 99px; white-space: nowrap; }
+  .id-tag--da { background: #e4e9f6; color: #1f3a8a; } .id-tag--co { background: #fdebd6; color: #8a4b08; } .id-tag--ok { background: #e3f3ea; color: #176a3d; }
+  .id-tag--prog { background: #e0f2fe; color: #075985; } .id-tag--warn { background: #fee4e2; color: #b42318; } .id-tag--miss { background: #ffe4e6; color: #be123c; }
+  .id-new { width: 8px; height: 8px; border-radius: 50%; background: var(--accent, #1f3a8a); flex: none; }
+
+  .id-panel { position: sticky; top: calc(var(--header-h, 56px) + 16px); background: #fff; border: 1px solid #dde2ec; border-radius: 14px; padding: 22px; }
+  .id-panel-in { animation: id-in .22s cubic-bezier(.2, .8, .2, 1); }
+  @keyframes id-in { from { opacity: 0; transform: translateX(10px); } to { opacity: 1; transform: none; } }
+  .id-ptitle { margin: 6px 0 8px; font: 700 20px 'Space Grotesk', sans-serif; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .id-pdesc { margin: 0 0 12px; font-size: 14px; line-height: 1.45; }
+  .id-prows { margin-top: 14px; border-top: 1px solid #edf0f6; padding-top: 6px; }
+  .id-prow { display: grid; grid-template-columns: 92px 1fr; gap: 8px; margin: 0; padding: 7px 0; font-size: 13px; line-height: 1.4; border-bottom: 1px solid #f3f5fa; }
+  .id-prow span { color: #6b7488; }
+  .id-photo { width: 100%; max-height: 190px; object-fit: cover; border-radius: 10px; margin-top: 14px; }
+  .id-open { width: 100%; margin-top: 16px; min-height: 44px; border-radius: 10px; background: var(--accent, #1f3a8a); color: #fff; font: 600 12px 'Space Grotesk', sans-serif; letter-spacing: .06em; text-transform: uppercase; transition: transform .14s ease, background .14s ease; }
+  .id-open:hover { background: #2a4aa6; } .id-open:active { transform: scale(.98); }
+  .id-open kbd { background: transparent; color: #fff; border-color: rgba(255, 255, 255, .5); }
+
+  /* Calendario (Effettuati) */
+  #int-date-row { display: none !important; }
+  .id-cal { position: sticky; top: calc(var(--header-h, 56px) + 16px); background: #fff; border: 1px solid #dde2ec; border-radius: 14px; padding: 18px; }
+  .id-cal-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; font: 700 16px 'Space Grotesk', sans-serif; }
+  .id-cal-head button { width: 32px; height: 32px; border-radius: 8px; font-size: 20px; line-height: 1; color: #5b6579; transition: background .14s ease; }
+  .id-cal-head button:hover { background: #eef2fc; }
+  .id-cal-wd, .id-cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; text-align: center; }
+  .id-cal-wd { font-size: 11px; color: #6b7488; margin-bottom: 4px; }
+  .id-day { height: 40px; border-radius: 8px; font-size: 13px; color: #b3bbcb; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; transition: background .14s ease, transform .14s ease; }
+  .id-day:disabled { cursor: default; }
+  .id-day--today span { box-shadow: inset 0 0 0 1.5px #b9c4dc; border-radius: 6px; padding: 0 5px; }
+  .id-day--has { color: #1c2433; cursor: pointer; }
+  .id-day--has::after { content: ''; width: 5px; height: 5px; border-radius: 50%; background: var(--accent, #1f3a8a); }
+  .id-day--has:hover { background: #eef2fc; } .id-day--has:active { transform: scale(.94); }
+  .id-day--sel { background: var(--accent, #1f3a8a); color: #fff; font-weight: 600; } .id-day--sel:hover { background: var(--accent, #1f3a8a); } .id-day--sel::after { background: #fff; }
+  .id-cal-note { margin: 12px 0 0; font-size: 12px; color: #6b7488; }
+}
+@media (min-width: 1024px) and (prefers-reduced-motion: reduce) { .id-panel-in { animation: none; } .id-card, .id-day, .id-open { transition-duration: 1ms; } }
+
+/* =============================================================
+   Movimenti desktop: postazione rapida a sinistra, piastrelle e ultimi movimenti a destra (scanner-desktop.js)
+   ============================================================= */
+@media (min-width: 1024px) {
+  #view-scanner:not(.hidden) { display: grid; grid-template-columns: minmax(0, 1fr) 420px; column-gap: 20px; align-content: start; align-items: start; min-height: 0 !important; }
+  #scanner-desk { grid-column: 1; grid-row: 1; }
+  #view-scanner .scanner-actions { grid-column: 1; grid-row: 2; margin-top: 16px !important; gap: 16px; }
+  #view-scanner #scanner-idle-panel {
+    grid-column: 2; grid-row: 1 / span 3; margin-bottom: 0 !important;
+    position: sticky; top: calc(var(--header-h, 56px) + 16px);
+    max-height: calc(100vh - var(--header-h, 56px) - 32px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin;
+    /* margine interno per le ombre delle schede (il contenitore che scorre le ritaglia a filo), compensato da quello esterno */
+    padding: 8px 12px 22px; margin: -8px -12px -22px !important;
+  }
+  /* Deposito / Prelievo: gli stessi pulsanti del mobile (icone e colori) in formato grande */
+  /* Dimensioni proporzionate allo schermo (altezza della finestra), con un minimo e un massimo ragionevoli */
+  #view-scanner .scanner-actions { max-width: 640px; }
+  #view-scanner .scanner-actions > button { height: clamp(104px, 15vh, 148px) !important; padding-top: clamp(8px, 1.4vh, 14px); padding-bottom: clamp(8px, 1.2vh, 12px); position: relative; }
+  #view-scanner .scanner-actions > button > svg { width: clamp(46px, 7vh, 70px) !important; height: clamp(46px, 7vh, 70px) !important; }
+  #view-scanner .scanner-actions > button > span { font-size: clamp(.85rem, 1.7vh, 1rem); }
+  #mode-deposito::after, #mode-prelievo::after { position: absolute; top: 12px; right: 14px; font: 600 .68rem 'JetBrains Mono', monospace; border: 1px solid #d3d9e4; border-bottom-width: 2px; border-radius: 5px; padding: 2px 7px; color: #5b6579; background: #fff; }
+  #mode-deposito::after { content: 'D'; } #mode-prelievo::after { content: 'P'; }
+
+  /* Campo di scansione e scelta modalità */
+  .desk-mode { display: inline-flex; align-items: center; gap: 8px; padding: 0 14px; min-height: 52px; border-radius: 10px; border: 1px solid #d3d9e4; background: #fff; color: #5b6579; font: 600 12px 'Space Grotesk', sans-serif; letter-spacing: .06em; text-transform: uppercase; transition: background .16s ease, color .16s ease, border-color .16s ease, transform .16s ease; }
+  .desk-mode kbd { font: 600 .62rem 'JetBrains Mono', monospace; border: 1px solid currentColor; border-radius: 5px; padding: 1px 5px; opacity: .6; }
+  .desk-mode:hover { border-color: #9aa6c3; }
+  .desk-mode.is-on.desk-mode--deposito { background: #176a3d; border-color: #176a3d; color: #fff; }
+  .desk-mode.is-on.desk-mode--prelievo { background: var(--prelievo, #9b1c31); border-color: var(--prelievo, #9b1c31); color: #fff; }
+  #scanner-desk-input:focus { box-shadow: 0 0 0 3px #e4e9f6; }
+}
+
+/* =============================================================
+   Manuali desktop (manuals-desktop.js): elenco macchine + indice sempre insieme
+   ============================================================= */
+@media (min-width: 1024px) {
+  #view-manuals:not(.hidden) { display: grid; grid-template-columns: 340px minmax(0, 1fr); column-gap: 24px; align-items: start; overflow: visible; }
+  /* niente scambio a scorrimento: i due pannelli restano affiancati, qualunque sia lo stato «dettaglio aperto» */
+  #view-manuals .manuals-panel, #view-manuals.manuals-detail-open #manuals-list-panel, #view-manuals.manuals-detail-open .manuals-panel-detail, #view-manuals.manuals-list-editing .manuals-panel-detail {
+    position: relative !important; inset: auto !important; transform: none !important; opacity: 1 !important; visibility: visible !important; pointer-events: auto !important; overflow: visible !important;
+  }
+  #manuals-list-panel { position: sticky !important; top: calc(var(--header-h, 56px) + 16px); max-height: calc(100vh - var(--header-h, 56px) - 32px); overflow-y: auto !important; scrollbar-width: thin; padding-right: 2px; }
+  #manuals-list-panel > .card-plate:first-child { flex-direction: row; justify-content: flex-start; text-align: left; padding: 14px 16px; margin-bottom: 12px; gap: 14px; }
+  #manuals-list-panel > .card-plate:first-child > span { width: 48px; height: 48px; }
+  #manuals-detail-back { display: none !important; }
+  #manuals-detail-grid { display: grid !important; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+  #manuals-browser-list > button .w-24 { width: 64px; height: 46px; }
+  #manuals-browser-list > button { transition: background .14s ease, border-color .14s ease, box-shadow .14s ease, transform .14s ease; }
+  #manuals-browser-list > .mn-sel { border-color: var(--accent, #1f3a8a); background: #eef2fc; box-shadow: inset 3px 0 0 var(--accent, #1f3a8a); }
+
+  .mn-search { position: relative; margin-bottom: 12px; }
+  .mn-search input { width: 100%; min-height: 46px; border-radius: 12px; border: 1px solid #dde2ec; background: #fff; padding: 0 44px 0 14px; font-size: 14px; outline: none; transition: border-color .16s ease, box-shadow .16s ease; }
+  .mn-search input:focus { border-color: var(--accent, #1f3a8a); box-shadow: 0 0 0 3px #e4e9f6; }
+  .mn-search kbd { position: absolute; right: 12px; top: 12px; font: 600 .66rem 'JetBrains Mono', monospace; border: 1px solid #d3d9e4; border-bottom-width: 2px; border-radius: 5px; padding: 1px 6px; color: #5b6579; background: #fff; pointer-events: none; }
+  .mn-search-note { margin: 6px 2px 0; font-size: 12px; color: #6b7488; }
+}
+
+/* =============================================================
+   Revisione desktop (16/11/2026): larghezze 1024 / 1280 / 1440 / 1920, scrollbar, stati e movimento ridotto.
+   Solo desktop: il mobile non viene toccato (tutto dentro media ≥1024px).
+   ============================================================= */
+
+/* --- Scrollbar della pagina: su desktop deve vedersi (con il mouse è l'unico riferimento di posizione).
+       scrollbar-gutter: stable tiene lo spazio sempre riservato, quindi niente scatti di larghezza quando
+       animateFluidSwap blocca lo scorrimento (la ragione per cui su mobile è nascosta). --- */
+@media (min-width: 1024px) {
+  html { scrollbar-width: thin; scrollbar-gutter: stable; scrollbar-color: var(--line, #d6dbe4) transparent; }
+  button:disabled, [aria-disabled="true"] { cursor: not-allowed; }
+}
+
+/* --- 1024–1279 px: sidebar e pannelli laterali più stretti, altrimenti la tabella/elenco restano sotto i 380 px --- */
+@media (min-width: 1024px) and (max-width: 1279.98px) {
+  :root { --side-w: 200px; }
+  .nav-brand { padding: 10px 10px 12px; }
+  .nav-brand .mate-logo-wrap { height: 5.4rem; }
+  .nav-seg-wrap { padding: 0 10px; }
+  .nav-item { padding: 0 12px !important; gap: 12px !important; }
+  .nav-item.nav-active::before { left: -10px; }
+  .hdr-row { padding-left: 20px !important; padding-right: 20px !important; }
+  .view-host { padding-left: 20px !important; padding-right: 20px !important; }
+  #product-table-view:not(.hidden) { grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; }
+  .pt-panel { padding: 18px; }
+  .pt-title { font-size: 20px; }
+  .id-wrap--open { grid-template-columns: minmax(0, 1fr) 320px; }
+  .id-wrap--done { grid-template-columns: 290px minmax(0, 1fr); }
+  .id-panel { padding: 18px; }
+  #view-scanner:not(.hidden) { grid-template-columns: minmax(0, 1fr) 340px; column-gap: 16px; }
+  #view-manuals:not(.hidden) { grid-template-columns: 280px minmax(0, 1fr); column-gap: 18px; }
+  #manuals-detail-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #int-new-modal .modal-panel { max-width: 820px !important; }
+}
+
+/* --- ≥1600 px: il contenuto usa lo spazio in più invece di restare in una colonna da 1480 px --- */
+@media (min-width: 1600px) {
+  .hdr-row, .view-host { max-width: 1680px !important; }
+  #product-table-view:not(.hidden) { grid-template-columns: minmax(0, 1fr) 380px; gap: 24px; }
+  .id-wrap--open { grid-template-columns: minmax(0, 1fr) 420px; }
+  .id-wrap--done { grid-template-columns: 340px minmax(0, 1fr); }
+  #view-scanner:not(.hidden) { grid-template-columns: minmax(0, 1fr) 460px; column-gap: 24px; }
+  #view-manuals:not(.hidden) { grid-template-columns: 380px minmax(0, 1fr); column-gap: 28px; }
+  #manuals-detail-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .modal-overlay .modal-panel { max-height: min(90vh, 920px) !important; }
+}
+
+/* --- Tastiera: anello di focus anche su righe, gruppi, schede e calendario (prima solo dentro le modali e il pannello) --- */
+@media (min-width: 1024px) {
+  .pt-group:focus-visible, .id-card:focus-visible, .id-day:focus-visible, .id-cal-head button:focus-visible,
+  .desk-mode:focus-visible, #manuals-browser-list > button:focus-visible, .nav-item:focus-visible {
+    outline: 2px solid var(--accent, #1f3a8a); outline-offset: -2px; border-radius: 8px;
+  }
+  .pt-group:focus-visible { border-radius: 0; }
+  .mn-search kbd, .pt-hint kbd { user-select: none; }
+}
+
+/* --- Movimento ridotto: copre anche accordion, freccette, griglia, ricerca e controlli aggiunti dopo la prima regola --- */
+@media (min-width: 1024px) and (prefers-reduced-motion: reduce) {
+  .pt-gtrack, .pt-chev, .pt-group, .pt-grip::after, .desk-mode, .id-cal-head button, .id-day,
+  .mn-search input, #manuals-browser-list > button, .pt-btn, .id-open { transition-duration: 1ms !important; }
+  .nav-item:active, .pt-btn:active, .id-open:active, .id-card:active, .id-day--has:active { transform: none; }
+}
+
+/* =============================================================
+   Redesign desktop (secondo passaggio, 18/11/2026) — basato sugli screenshot reali a 1920 px.
+   Obiettivo: meno spazio sprecato, più informazioni a colpo d'occhio, componenti piatti e coerenti.
+   ============================================================= */
+
+/* --- INTERVENTI: da schede alte 112 px a righe compatte da tabella (macchina | descrizione + dettaglio | stato).
+       Il doppio di interventi visibili senza scorrere. Sotto 1440 px resta la scheda a pila (la lista è stretta). --- */
+@media (min-width: 1440px) {
+  .id-card {
+    grid-template-columns: 200px minmax(0, 1fr) auto;
+    grid-template-areas: "m d chips" "m f chips";
+    column-gap: 20px; row-gap: 1px; align-items: center;
+    padding: 10px 16px; border-radius: 10px;
+  }
+  .id-card-top { display: contents; }
+  .id-card-m { grid-area: m; }
+  .id-chips { grid-area: chips; flex-wrap: nowrap; }
+  .id-card-d { grid-area: d; -webkit-line-clamp: 1; font-weight: 600; font-size: 14px; }
+  .id-card-f { grid-area: f; font-size: 12px; }
+  .id-card-m b { font-size: 15px; }
+  .id-card:hover { background: #fafbfe; }
+  .id-card.id-sel { background: #f3f6fd; }
+}
+
+/* --- MAGAZZINO: quando nessun articolo è selezionato la colonna destra non resta un vuoto invisibile
+       ma un riquadro guida tratteggiato (le colonne della tabella restano allineate). --- */
+@media (min-width: 1024px) {
+  .pt-panel:empty {
+    visibility: visible; position: sticky; display: grid; place-items: center; align-content: center; gap: 6px;
+    min-height: 200px; padding: 24px; text-align: center;
+    background: transparent; border: 1.5px dashed #c9d1e0; box-shadow: none; color: #6b7488; font-size: 13px; line-height: 1.5;
+  }
+  .pt-panel:empty::before { content: 'Nessun articolo selezionato'; font: 700 14px 'Space Grotesk', sans-serif; color: #4a5468; }
+  .pt-panel:empty::after { content: 'Clicca una riga per vedere giacenza, locazioni e azioni rapide, oppure usa le frecce ↑ ↓ della tastiera.'; max-width: 26ch; }
+}
+
+/* --- MOVIMENTI: Deposito / Prelievo piatti (niente lucido, niente bordo 3D), a tutta larghezza della colonna,
+       orientamento orizzontale (icona + scritta): più bassi e più facili da colpire con il mouse. --- */
+@media (min-width: 1024px) {
+  #view-scanner .scanner-actions { max-width: none; padding-bottom: 0; }
+  #view-scanner .scanner-actions > #mode-deposito,
+  #view-scanner .scanner-actions > #mode-prelievo {
+    height: 88px !important; padding: 0 28px; flex-direction: row; justify-content: center; gap: 16px;
+    background-image: none; border-color: transparent;
+    box-shadow: 0 1px 2px rgba(13, 17, 23, .16), 0 4px 10px -6px rgba(13, 17, 23, .28);
+    transition: filter .14s ease, box-shadow .14s ease, transform .14s ease;
+  }
+  #view-scanner .scanner-actions > #mode-deposito:hover,
+  #view-scanner .scanner-actions > #mode-prelievo:hover { filter: brightness(1.08); box-shadow: 0 2px 4px rgba(13, 17, 23, .2), 0 8px 16px -8px rgba(13, 17, 23, .34); }
+  #view-scanner .scanner-actions > button > svg { width: 44px !important; height: 44px !important; }
+  #view-scanner .scanner-actions > button > span { font-size: 1.05rem; letter-spacing: .06em; }
+}
+
+/* =============================================================
+   Secondo ciclo (18/11/2026): Impostazioni, Report e sidebar — le tre aree rimaste a colonna unica da telefono.
+   ============================================================= */
+
+/* --- IMPOSTAZIONI: le sezioni (Persone, Reparto e magazzino, Preferenze, App e dati, Zona pericolosa) su 2 colonne
+       (3 da 1700 px) invece di una colonna stirata a tutta larghezza. Account e Report restano a tutta riga.
+       I contenitori "solo admin" diventano trasparenti al layout (display: contents) così le sezioni scorrono insieme. --- */
+@media (min-width: 1100px) {
+  #view-settings:not(.hidden) { column-count: 2; column-gap: 28px; max-width: 1280px; }
+  #view-settings > [data-admin-only]:not(.hidden) { display: contents; }
+  #view-settings .set-group { break-inside: avoid; margin-bottom: 22px; }
+  #view-settings .set-account, #view-settings .settings-report-hero { column-span: all; }
+  #view-settings .settings-report-hero { width: 100%; }
+}
+@media (min-width: 1700px) {
+  #view-settings:not(.hidden) { column-count: 3; max-width: 1640px; }
+}
+
+/* --- REPORT: periodo in alto (largo quanto serve), a sinistra la vita utile dei ricambi, a destra l'elenco
+       Depositi/Prelievi con le sue tab. Da 1280 px; sotto resta la colonna unica. --- */
+@media (min-width: 1280px) {
+  #view-dashboard:not(.hidden) {
+    display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); column-gap: 28px; align-items: start; align-content: start;
+  }
+  #view-dashboard > div:first-child { grid-column: 1 / -1; grid-row: 1; max-width: 460px; }
+  #view-dashboard > h3:nth-of-type(1) { grid-column: 1; grid-row: 2; }
+  #view-dashboard > #dash-lifespan { grid-column: 1; grid-row: 3 / span 4; margin-bottom: 0; }
+  #view-dashboard > h3:nth-of-type(2) { grid-column: 2; grid-row: 2; }
+  #view-dashboard > #report-seg { grid-column: 2; grid-row: 3; }
+  #view-dashboard > #report-skeleton, #view-dashboard > #report-lists { grid-column: 2; grid-row: 4; }
+}
+
+/* --- SIDEBAR: sotto le voci c'era solo vuoto; promemoria discreto delle scorciatoie da tastiera (già attive in desktop.js) --- */
+@media (min-width: 1024px) {
+  .nav-glass::after {
+    content: 'Alt + n°  sezioni\A /  cerca\A N  nuovo intervento\A Esc  chiudi';
+    white-space: pre; position: absolute; left: 18px; right: 12px; bottom: 16px; padding-top: 12px;
+    border-top: 1px solid #e3e8f2; font: 500 11px/1.9 'JetBrains Mono', monospace; color: #667085; pointer-events: none;
+  }
+}
+
+/* =============================================================
+   Terzo passaggio (18/11/2026), dopo il confronto con gli screenshot reali a 1920 px.
+   ============================================================= */
+@media (min-width: 1024px) {
+  /* MOVIMENTI: "Ultimi movimenti" mostrava solo 4 voci (altezza fissata da scanner-idle.js pensata per il telefono)
+     con mezza pagina vuota sotto. Su desktop la scheda cresce fino all'altezza dello schermo e scorre solo oltre. */
+  #scanner-recent-list { height: auto !important; max-height: calc(100vh - 400px) !important; min-height: 0; }
+  #scanner-recent-list { scrollbar-width: thin; }
+
+  /* MANUALI: elenco macchine più compatto (da ~88 a ~64 px a riga): più macchine in vista senza scorrere */
+  #manuals-browser-list > button { padding-top: 8px !important; padding-bottom: 8px !important; min-height: 0 !important; }
+  #manuals-browser-list > button .w-24 { width: 56px; height: 40px; }
+
+  /* SIDEBAR: promemoria scorciatoie allineato alle icone delle voci */
+  .nav-glass::after { left: 28px; right: 14px; }
+}
+
+/* MOVIMENTI: i due selettori D/P nella scheda di ricerca non devono sembrare una copia dei blocchi grandi.
+   Diventano un interruttore compatto preceduto da "Con Invio:" (cosa registra il tasto Invio del lettore). */
+@media (min-width: 1024px) {
+  .desk-mode-label { align-self: center; white-space: nowrap; margin-left: 6px; font: 600 11px 'JetBrains Mono', monospace; letter-spacing: .04em; text-transform: uppercase; color: #667085; }
+  .desk-mode { min-height: 44px; padding: 0 12px; font-size: 11px; box-shadow: none; }
+  .desk-mode svg { width: 16px !important; height: 16px !important; }
+}
+
+
+/* =============================================================
+   19/12/2026 — Interventi raggruppati per linea e macchina (come su smartphone) + numerino «nuovi» nel menu laterale
+   ============================================================= */
+@media (min-width: 1024px) {
+  /* Menu laterale: il numerino dei nuovi interventi sta a destra della voce, non sopra la prima lettera dell'etichetta */
+  .nav-item .nav-icon-wrap { position: static; }
+  .nav-item .unseen-badge { top: 50%; right: 14px; left: auto; transform: translateY(-50%); }
+
+  /* Linee: sezioni che si chiudono con un clic, ognuna nel suo colore (Linea 1 blu, Linea 2 verde, Reparto bruno) */
+  .id-lg { --ln: var(--accent, #2f4f92); --ln-soft: rgba(47, 79, 146, .1); }
+  .id-lg--L2 { --ln: #0f766e; --ln-soft: rgba(15, 118, 110, .1); }
+  .id-lg--REP { --ln: #7c5a1d; --ln-soft: rgba(124, 90, 29, .1); }
+  .id-lg + .id-lg { margin-top: 18px; }
+  .id-lg-head {
+    width: 100%; display: flex; align-items: center; gap: 12px; text-align: left; cursor: pointer;
+    padding: 10px 14px; background: #fff; border: 1px solid #dde2ec; border-left: 6px solid var(--ln); border-radius: 12px;
+    transition: border-color .14s ease, background .14s ease;
+  }
+  .id-lg-head:hover { background: #fafbfe; border-color: color-mix(in srgb, var(--ln) 40%, #dde2ec); border-left-color: var(--ln); }
+  .id-lg-head:active { transform: none; }
+  .id-lg-ico { flex: none; width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; background: var(--ln-soft); color: var(--ln); }
+  .id-lg-txt { flex: 1; min-width: 0; display: grid; gap: 1px; }
+  .id-lg-txt b { font: 700 16px 'Space Grotesk', sans-serif; color: #1c2433; }
+  .id-lg-txt span { font-size: 12px; color: #6b7488; }
+  .id-lg-new { flex: none; font: 600 10px 'Space Grotesk', sans-serif; letter-spacing: .08em; text-transform: uppercase; padding: 3px 9px; border-radius: 99px; background: var(--ln); color: #fff; }
+  .id-lg-chev { flex: none; color: #6b7488; transition: transform .24s cubic-bezier(.16, 1, .3, 1); }
+  .id-lg--closed .id-lg-chev { transform: rotate(-90deg); }
+  .id-lg-body { display: grid; grid-template-rows: 1fr; transition: grid-template-rows .26s cubic-bezier(.16, 1, .3, 1); }
+  .id-lg--closed .id-lg-body { grid-template-rows: 0fr; }
+  .id-lg-inner { min-height: 0; overflow: hidden; padding: 0 6px; margin: 0 -6px; } /* il margine negativo lascia spazio all'alone della scheda selezionata */
+
+  /* Macchine dentro la linea: titoletto con il numero di interventi, schede rientrate */
+  .id-mg { margin-top: 14px; padding-left: 16px; }
+  .id-mg:last-child { padding-bottom: 6px; }
+  .id-mg-head { margin: 0 0 8px; display: flex; align-items: center; gap: 8px; }
+  .id-mg-head b { font: 700 13px 'Space Grotesk', sans-serif; color: #2b3447; }
+  .id-mg-head span { font: 600 11px 'JetBrains Mono', monospace; min-width: 20px; text-align: center; padding: 1px 7px; border-radius: 99px; background: var(--ln-soft); color: var(--ln); }
+  .id-stack { gap: 8px; }
+
+  /* Schede dentro i gruppi: linea e macchina sono già nelle intestazioni, quindi riga a due colonne: descrizione + dettaglio | stato */
+  .id-card.id-card--g {
+    grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "d chips" "f chips";
+    column-gap: 16px; row-gap: 2px; align-items: center; padding: 10px 16px; border-radius: 10px;
+  }
+  .id-card--g .id-card-top { display: contents; }
+  .id-card--g .id-card-m { display: none; }
+  .id-card--g .id-chips { grid-area: chips; flex-wrap: nowrap; }
+  .id-card--g .id-card-d { grid-area: d; -webkit-line-clamp: 1; font-weight: 600; font-size: 14px; }
+  .id-card--g .id-card-f { grid-area: f; font-size: 12px; }
+  .id-card--g:hover { background: #fafbfe; }
+  .id-card--g.id-sel { background: #f3f6fd; }
+}
+@media (min-width: 1024px) and (prefers-reduced-motion: reduce) {
+  .id-lg-head, .id-lg-chev, .id-lg-body { transition-duration: 1ms; }
+}
