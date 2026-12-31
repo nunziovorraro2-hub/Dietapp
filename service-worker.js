@@ -18,7 +18,7 @@
 // non succede nulla di grave: semplicemente niente copia offline.
 // =============================================================
 
-const CACHE_NAME = 'mate-demo-v349';
+const CACHE_NAME = 'mate-demo-v350';
 const APP_SHELL = [
   './',
   './index.html',
@@ -55,9 +55,7 @@ const APP_SHELL = [
   './supabase.js',
   './supabase-client.js',
   './demo-seed.js',
-  './manuale-cf20.pdf',
-  './manuale-e2.pdf',
-  './ricambi-cf20.pdf',
+  './demo-pdf.js',
   './supabase-auth.js',
   './supabase-products.js',
   './supabase-machines.js',

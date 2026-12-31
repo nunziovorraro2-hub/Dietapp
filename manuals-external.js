@@ -161,7 +161,7 @@ export async function openManualExternal(manual, opts = {}) {
   if (!manual || busy) return;
   busy = true;
   try {
-    if (!/Android/i.test(navigator.userAgent)) {
+    if (true) { // DEMO: sempre il visualizzatore interno
       await openManualViewer(manual, opts);
       return;
     }

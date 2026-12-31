@@ -1,6 +1,7 @@
 // DEMO: finto Supabase. Nessun server e nessuna chiave: i dati stanno nel browser.
 export const SUPABASE_URL = 'https://demo.invalid';
 export const SUPABASE_ANON_KEY = 'demo';
+import { PDF } from './demo-pdf.js';
 import { seed } from './demo-seed.js';
 const KEY = 'mate-demo-db-v2';
 const ME = { id: 'demo-user', email: 'demo@example.com' };
@@ -128,8 +129,8 @@ export const supabase = {
   },
   storage: { from: () => ({
     upload: async () => fail('Caricamento file non disponibile nella demo'), remove: async () => ok([]), list: async () => ok([]),
-    download: async (p) => { const r = await fetch('./' + p); return r.ok ? ok(await r.blob()) : fail('File non disponibile nella demo'); },
-    createSignedUrl: async (p) => (p?.endsWith('.pdf') ? ok({ signedUrl: './' + p }) : fail('File non disponibile nella demo')),
+    download: async (p) => { return PDF[p] ? ok(await (await fetch(PDF[p])).blob()) : fail('File non disponibile nella demo'); },
+    createSignedUrl: async (p) => (PDF[p] ? ok({ signedUrl: PDF[p] }) : fail('File non disponibile nella demo')),
     createSignedUrls: async () => ok([]), getPublicUrl: () => ({ data: { publicUrl: '' } }),
   }) },
   functions: { invoke: async () => fail('Non disponibile nella demo') },
