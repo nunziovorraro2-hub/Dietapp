@@ -1,9 +1,10 @@
 // DEMO: finto Supabase. Nessun server e nessuna chiave: i dati stanno nel browser.
 export const SUPABASE_URL = 'https://demo.invalid';
 export const SUPABASE_ANON_KEY = 'demo';
-const KEY = 'mate-demo-db';
+import { seed } from './demo-seed.js';
+const KEY = 'mate-demo-db-v2';
 const ME = { id: 'demo-user', email: 'demo@example.com' };
-const fresh = () => ({ profiles: [{ id: ME.id, email: ME.email, full_name: 'Utente Demo', role: 'admin' }] });
+const fresh = () => ({ profiles: [{ id: ME.id, email: ME.email, full_name: 'Utente Demo', role: 'admin' }], ...seed({ id: ME.id, full_name: 'Utente Demo' }) });
 let db;
 try { db = JSON.parse(localStorage.getItem(KEY)) || fresh(); } catch { db = fresh(); }
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch {} };
@@ -127,7 +128,8 @@ export const supabase = {
   },
   storage: { from: () => ({
     upload: async () => fail('Caricamento file non disponibile nella demo'), remove: async () => ok([]), list: async () => ok([]),
-    download: async () => fail('File non disponibile nella demo'), createSignedUrl: async () => fail('File non disponibile nella demo'),
+    download: async (p) => { const r = await fetch('./' + p); return r.ok ? ok(await r.blob()) : fail('File non disponibile nella demo'); },
+    createSignedUrl: async (p) => (p?.endsWith('.pdf') ? ok({ signedUrl: './' + p }) : fail('File non disponibile nella demo')),
     createSignedUrls: async () => ok([]), getPublicUrl: () => ({ data: { publicUrl: '' } }),
   }) },
   functions: { invoke: async () => fail('Non disponibile nella demo') },
